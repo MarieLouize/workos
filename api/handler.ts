@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createApp } from '../apps/api/src/server';
+import { createApp } from '../apps/api/src/server.js';
 
 const app = createApp();
 
