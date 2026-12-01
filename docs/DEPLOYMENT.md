@@ -9,7 +9,7 @@ This guide deploys WorkOS without a paid worker host and without a Render accoun
 | Worker | GitHub Actions scheduled job | Free for public repositories |
 | Database / Auth / Storage / Realtime | Supabase | Existing project |
 
-Vercel Hobby serves both the SPA and the Express API. The API function is `api/[...path].ts` and is routed through `/api/*`, so the web app and API share one origin.
+Vercel Hobby serves both the SPA and the Express API. The API function is `api/handler.ts`; `/api/*` is rewritten to it, so the web app and API share one origin.
 
 ## Limits
 
@@ -67,7 +67,7 @@ Node.js Version: 20+
 `vercel.json` configures:
 
 - the web build and output directory
-- the `api/[...path].ts` serverless function
+- the `api/handler.ts` serverless function
 - PDFKit data files for PDF generation
 - an SPA fallback rewrite that excludes `/api/*`, so API requests reach the function
 
