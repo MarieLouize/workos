@@ -69,7 +69,7 @@ Node.js Version: 20+
 - the web build and output directory
 - the `api/[...path].ts` serverless function
 - PDFKit data files for PDF generation
-- filesystem-first routing so `/api/*` reaches the function before the SPA fallback
+- an SPA fallback rewrite that excludes `/api/*`, so API requests reach the function
 
 Vercel environment variables:
 

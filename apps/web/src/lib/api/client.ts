@@ -41,6 +41,17 @@ export async function apiFetch<T>(
   if (orgId) headers.set('X-Org-Id', orgId);
 
   const response = await fetch(`${apiBase()}${path}`, { ...init, headers });
+  const contentType = response.headers.get('content-type') ?? '';
+
+  if (!contentType.includes('application/json')) {
+    const preview = (await response.text().catch(() => '')).slice(0, 200);
+    throw new ApiRequestError(
+      response.status,
+      'invalid_response',
+      `Expected JSON from the API but received ${contentType || 'an unknown content type'}${preview ? `: ${preview}` : ''}`,
+    );
+  }
+
   const body = (await response.json().catch(() => null)) as (T & ApiError) | null;
 
   if (!response.ok) {
@@ -50,6 +61,10 @@ export async function apiFetch<T>(
       body?.message ?? `Request failed (${response.status})`,
       body?.issues,
     );
+  }
+
+  if (body === null) {
+    throw new ApiRequestError(response.status, 'invalid_response', 'The API returned an empty response');
   }
 
   return body as T;

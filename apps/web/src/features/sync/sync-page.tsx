@@ -172,7 +172,17 @@ export function SyncPage() {
     );
   }
 
-  const state = syncQuery.data!;
+  const state = syncQuery.data;
+  if (!state) {
+    return (
+      <PageContainer>
+        <InlineAlert tone="danger" title="Could not load sync state">
+          The API returned no sync data. Check that the `/api` function is deployed and reachable.
+        </InlineAlert>
+      </PageContainer>
+    );
+  }
+
   const latest = state.latest;
   const active = latest ? ['queued', 'running'].includes(latest.status) : false;
 
