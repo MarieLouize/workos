@@ -2,12 +2,12 @@
 
 A career workspace for running a job search and publishing evidence-backed content from one shared context graph.
 
-You can run the full stack locally or deploy it on a free stack: Vercel for the web app, Render free web service for the API, GitHub Actions for the worker, and Supabase for data.
+You can run the full stack locally or deploy it on a free stack: Vercel Hobby for the web app and API functions, GitHub Actions for the worker, and Supabase for data.
 
 ## Start here
 
 - [Local development](./docs/LOCAL_DEVELOPMENT.md) — complete setup from a fresh clone
-- [Free deployment](./docs/DEPLOYMENT.md) — Vercel + Render + GitHub Actions + Supabase
+- [Free deployment](./docs/DEPLOYMENT.md) — Vercel + GitHub Actions + Supabase
 - [Architecture](./docs/ARCHITECTURE.md) — how the apps and data fit together
 - [Contributing](./CONTRIBUTING.md) — workflow and verification checklist
 - [Docs index](./docs/README.md) — all project notes

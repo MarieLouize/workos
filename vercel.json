@@ -2,10 +2,20 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build --workspace @workos/web",
   "outputDirectory": "apps/web/dist",
-  "rewrites": [
+  "functions": {
+    "api/[...path].ts": {
+      "maxDuration": 60,
+      "memory": 1024,
+      "includeFiles": "node_modules/pdfkit/js/data/**"
+    }
+  },
+  "routes": [
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "handle": "filesystem"
+    },
+    {
+      "src": "/.*",
+      "dest": "/index.html"
     }
   ]
 }

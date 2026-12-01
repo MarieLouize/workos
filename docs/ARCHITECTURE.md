@@ -153,8 +153,7 @@ Local development uses the full Supabase stack via the Supabase CLI.
 The free hosted deployment keeps the same boundaries:
 
 - managed Supabase for Postgres, Auth, Storage, and Realtime
-- Render free web service for the API
+- Vercel Hobby for the static web app and `/api` serverless functions
 - GitHub Actions scheduled workflow for the worker
-- Vercel for the static web app
 
 The API and worker use the same Supabase service role and job queue in both environments. See [Free deployment](./DEPLOYMENT.md).

@@ -3,7 +3,7 @@
 Start with these:
 
 - [Local development](./LOCAL_DEVELOPMENT.md) — install, run, reset, seed, and troubleshoot
-- [Free deployment](./DEPLOYMENT.md) — Vercel, Render, GitHub Actions, and Supabase
+- [Free deployment](./DEPLOYMENT.md) — Vercel, GitHub Actions, and Supabase
 - [Architecture](./ARCHITECTURE.md) — apps, packages, schemas, auth, and data flow
 - [Contributing](../CONTRIBUTING.md) — workflow, conventions, and verification checklist
 
