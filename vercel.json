@@ -6,10 +6,7 @@
     "api/handler.ts": {
       "maxDuration": 60,
       "memory": 1024,
-      "includeFiles": [
-        "apps/api/dist/**",
-        "node_modules/pdfkit/js/data/**"
-      ]
+      "includeFiles": "{apps/api/dist/**,node_modules/pdfkit/js/data/**}"
     }
   },
   "rewrites": [
