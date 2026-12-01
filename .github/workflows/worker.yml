@@ -1,0 +1,38 @@
+name: WorkOS worker
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+  repository_dispatch:
+    types: [workos-sync]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workos-worker
+  cancel-in-progress: false
+
+jobs:
+  drain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      WORKER_ID: gh-${{ github.run_id }}
+      WORKER_ONESHOT: 'true'
+      WORKER_IDLE_EXIT_MS: '30000'
+      WORKER_POLL_MS: '3000'
+      SCHEDULER_ENABLED: 'true'
+      SCHEDULER_POLL_MS: '60000'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build --workspace @workos/worker
+      - run: npm run start --workspace @workos/worker

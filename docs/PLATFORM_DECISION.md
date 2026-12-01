@@ -1,8 +1,10 @@
 # Platform Decision — Shared Supabase Project for Portfolio Apps
 
-**Status:** accepted
+**Status:** accepted; local-first development with an optional free hosted deployment
 **Date:** 2026-10-24
 **Context:** solo operator, portfolio products, shared login, low traffic, one Supabase project preferred
+
+> **Current direction:** WorkOS application tables live in the `workos` schema, not `public`. The project supports local development and a free hosted deployment. The platform-boundary rules below still apply when a hosted project is used.
 
 ## Decision
 
@@ -10,7 +12,7 @@ Use **one Supabase project** as a shared portfolio platform:
 
 - **Auth:** shared `auth.users` and the same login across apps.
 - **Platform tables:** `public.profiles`, `public.organizations`, `public.org_members`, plus shared RLS helpers.
-- **WorkOS:** keeps its current tables in `public`.
+- **WorkOS:** keeps its application tables in the `workos` schema.
 - **Future apps:** get their **own Postgres schema** (for example `cadence`). Do not add new app tables to `public`.
 - **Storage:** one bucket per app, org-prefixed paths.
 - **Migrations:** one platform-owned migration history. Never let multiple independent apps push migrations to the same project.
@@ -23,7 +25,7 @@ Supabase project: portfolio
 ├── public.profiles            shared profile
 ├── public.organizations       shared tenant boundary
 ├── public.org_members         shared roles
-├── public.*                   WorkOS tables (legacy, stays for now)
+├── workos.*                   WorkOS application tables
 ├── cadence.*                  Cadence app tables (new)
 ├── learning.*                 Shared concepts, paths, assessments, mastery
 └── storage

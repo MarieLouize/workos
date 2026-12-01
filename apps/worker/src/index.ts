@@ -99,11 +99,31 @@ async function main() {
   console.log(`[worker] started as ${config.WORKER_ID}`);
 
   if (config.SCHEDULER_ENABLED) {
-    void schedulerTick();
-    schedulerTimer = setInterval(() => {
+    if (config.WORKER_ONESHOT) {
+      await schedulerTick();
+      console.log('[worker] one-shot scheduler tick complete');
+    } else {
       void schedulerTick();
-    }, config.SCHEDULER_POLL_MS);
-    console.log(`[worker] scheduler enabled (every ${config.SCHEDULER_POLL_MS}ms)`);
+      schedulerTimer = setInterval(() => {
+        void schedulerTick();
+      }, config.SCHEDULER_POLL_MS);
+      console.log(`[worker] scheduler enabled (every ${config.SCHEDULER_POLL_MS}ms)`);
+    }
+  }
+
+  if (config.WORKER_ONESHOT) {
+    let idleSince = Date.now();
+    while (running) {
+      const worked = await tick();
+      if (worked) {
+        idleSince = Date.now();
+        continue;
+      }
+      if (Date.now() - idleSince >= config.WORKER_IDLE_EXIT_MS) break;
+      await sleep(config.WORKER_POLL_MS);
+    }
+    console.log('[worker] one-shot queue drained, exiting');
+    return;
   }
 
   let idleTicks = 0;

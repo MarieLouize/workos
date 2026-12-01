@@ -12,6 +12,8 @@ const envSchema = z.object({
   WORKER_ID: z.string().default(`worker-${process.pid}`),
   SCHEDULER_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
   SCHEDULER_POLL_MS: z.coerce.number().int().min(10_000).default(60_000),
+  WORKER_ONESHOT: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  WORKER_IDLE_EXIT_MS: z.coerce.number().int().min(1_000).default(30_000),
 });
 
 const parsed = envSchema.safeParse(process.env);

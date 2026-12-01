@@ -23,25 +23,3 @@ services:
         sync: false
       - key: LLM_PROVIDER
         value: deterministic
-
-  - type: worker
-    name: workos-worker
-    runtime: node
-    region: frankfurt
-    plan: starter
-    autoDeploy: true
-    buildCommand: npm ci && npm run build --workspace @workos/worker
-    startCommand: npm run start --workspace @workos/worker
-    envVars:
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: WORKER_POLL_MS
-        value: "3000"
-      - key: SCHEDULER_ENABLED
-        value: "true"
-      - key: SCHEDULER_POLL_MS
-        value: "60000"
-      - key: WORKER_ID
-        value: render-worker-1

@@ -1,75 +1,116 @@
-# WorkOS SaaS
+# WorkOS
 
-One multi-tenant career OS: **Hunt** (jobs) and **Publish** (social/content), sharing an evidence-backed context graph.
+A career workspace for running a job search and publishing evidence-backed content from one shared context graph.
 
-See [`docs/SAAS_V2_PLAN.md`](./docs/SAAS_V2_PLAN.md) for the full decision record and roadmap.
-Phase notes: [`docs/PHASE_0.md`](./docs/PHASE_0.md) · [`docs/PHASE_1.md`](./docs/PHASE_1.md) · [`docs/PHASE_2.md`](./docs/PHASE_2.md) · [`docs/PHASE_3.md`](./docs/PHASE_3.md) · [`docs/PHASE_4.md`](./docs/PHASE_4.md) · [`docs/PHASE_5.md`](./docs/PHASE_5.md).
-Portfolio: [`docs/CASE_STUDY.md`](./docs/CASE_STUDY.md) · [`docs/DEMO_SCRIPT.md`](./docs/DEMO_SCRIPT.md) · [`docs/LIVE_CHECKLIST.md`](./docs/LIVE_CHECKLIST.md).
-Platform: [`docs/PLATFORM_DECISION.md`](./docs/PLATFORM_DECISION.md).
-Context: [`docs/CONTEXT_MODEL.md`](./docs/CONTEXT_MODEL.md).
+You can run the full stack locally or deploy it on a free stack: Vercel for the web app, Render free web service for the API, GitHub Actions for the worker, and Supabase for data.
 
-## Stack
+## Start here
 
-- React + TypeScript + Vite
-- Supabase: Postgres, Auth, Storage, Realtime
-- Node API (Express) + worker for scraping and LLM jobs
-- Shared `@workos/core` for config schemas, classification, scoring, dedupe
+- [Local development](./docs/LOCAL_DEVELOPMENT.md) — complete setup from a fresh clone
+- [Free deployment](./docs/DEPLOYMENT.md) — Vercel + Render + GitHub Actions + Supabase
+- [Architecture](./docs/ARCHITECTURE.md) — how the apps and data fit together
+- [Contributing](./CONTRIBUTING.md) — workflow and verification checklist
+- [Docs index](./docs/README.md) — all project notes
+
+## Prerequisites
+
+- Node.js 20+
+- npm 10+
+- Docker Desktop or another Docker runtime
+- Supabase CLI
+
+Install the Supabase CLI if you do not have it:
+
+```bash
+npm install --global supabase
+```
 
 ## Quick start
 
 ```bash
+git clone https://github.com/MarieLouize/workos.git
+cd workos
+
 npm install
-cp .env.example .env          # fill in Supabase keys
-npm run db:start                 # local Supabase (Docker required)
-npm run db:reset                 # apply migrations + seed
-npm run db:types                 # regenerate generated DB types (local Supabase)
-npm run db:demo                  # optional: seed the labeled demo workspace
-npm run dev                      # web :5173, api :8787, worker
+
+supabase start          # starts local Postgres, Auth, Storage, Studio, and Mailpit
+supabase db reset       # applies migrations and seed data
+
+cp .env.example .env
+# Fill in SUPABASE_* and VITE_SUPABASE_* from `supabase status -o env`
+
+npm run dev
 ```
 
-Web: http://localhost:5173
+Open:
 
-## Database types
+- Web: http://localhost:5173
+- API health: http://localhost:8787/health
+- Supabase Studio: http://localhost:54323
+- Local email inbox: http://localhost:54324
 
-`packages/db/src/database.generated.ts` is generated from the live schema.
-`packages/db/src/database.types.ts` wraps it to narrow CHECK-constrained text columns
-(roles, statuses, plan, kind) back into the unions the app relies on.
-
-Regenerate with a Docker-capable local Supabase:
+Optional demo workspace:
 
 ```bash
-npm run db:types
+npm run db:demo
 ```
 
-Do not point the generator at `database.types.ts`; that file is the stable wrapper.
+Then sign in with `demo@workos.local` and the `DEMO_PASSWORD` from `.env`.
 
-## Layout
+## What is included
 
+- `Hunt` — search profiles, source scraping, opportunities, applications, and artifacts
+- `Publish` — content planning and evidence-backed drafts
+- `Context` — career profiles and verified evidence used by both loops
+- Multi-tenant organizations, members, roles, RLS, audit log, and usage limits
+- Local Supabase stack with migrations, seeds, and a background worker
+
+## Repository layout
+
+```text
+apps/web        React + Vite SPA
+apps/api        Express API for privileged operations
+apps/worker     background job consumer for scraping and generation
+packages/core   shared schemas, classification, scoring, and dedupe
+packages/db     Supabase clients and generated database types
+packages/llm    LLM provider interface and prompts
+supabase        local config, migrations, seed data, and RLS tests
+scripts         local demo seed, RLS checks, and auth checks
+docs            setup, architecture, and historical design notes
 ```
-apps/web        React SPA
-apps/api        privileged orchestration API
-apps/worker     job queue consumer
-packages/core   isomorphic config/classifier/scoring
-packages/db     Supabase clients + generated types
-packages/llm    provider seam + prompts
-supabase        migrations, seed, RLS tests
-```
 
-## Status
+## Common commands
 
-- [x] Monorepo scaffold
-- [x] Shared config schema + deterministic classifier + scoring + dedupe
-- [x] Supabase migrations: tenancy, RLS, context, config, runs, artifacts, queue
-- [x] Auth-aware API with org resolution
-- [x] Worker queue skeleton
-- [x] Web auth + onboarding + app shell
-- [~] RLS cross-org test script (`npm run test:rls`) — RLS is now enabled on every public table (tenancy tables fixed in `0020_identity_rls.sql`); the script still needs a live local Supabase to run
-- [x] Cross-tenant schema constraints (composite FKs) and API membership checks
-- [x] Phase 1: editable Search Studio, live fixture preview, server dry-run, permalink playground
-- [x] Version history with load-into-editor
-- [x] Phase 2: source adapters, run pipeline, dedupe, live progress, pipeline kanban, source health, run diff
-- [x] Phase 3: context import, LLM providers, grounded artifacts, claim ledger, Studio, export, diff
-- [x] Phase 4: plan limits, usage metering, member/team admin, audit viewer, export/delete
-- [x] Phase 5: Publish module, scheduler activation, cross-loop insights, demo seed
-- [x] Phase 6: route splitting, error boundary, CI, case study, demo script, live checklist
-- [ ] Remaining: run the live checklist on Docker and capture screenshots/video
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Run web, API, and worker together |
+| `npm run dev:web` | Run only the web app |
+| `npm run dev:api` | Run only the API |
+| `npm run dev:worker` | Run only the worker |
+| `npm run typecheck` | Typecheck all workspaces |
+| `npm test` | Run all workspace tests |
+| `npm run build` | Build all workspaces |
+| `supabase start` | Start local Supabase |
+| `supabase stop` | Stop local Supabase |
+| `supabase db reset` | Reapply migrations and seed data |
+| `npm run db:types` | Regenerate database types from local Supabase |
+| `npm run db:demo` | Seed a disposable demo organization |
+| `npm run test:rls` | Run cross-tenant RLS checks against local Supabase |
+
+## Environment
+
+Copy `.env.example` to `.env` and fill in the local Supabase values. Never commit `.env`.
+
+The service role key is server-only. Do not expose it through `VITE_*` variables or the browser.
+
+## Database schemas
+
+- `public` — identity, organizations, memberships, invitations
+- `workos` — WorkOS application tables
+- `cadence` and `learning` — isolated platform boundary checks and shared reference data
+
+Migrations are the source of truth. Use `supabase db reset` for a clean local database.
+
+## Historical notes
+
+The phase documents, original SaaS plan, case study, and demo script are kept in `docs/` for context. They describe how the project evolved and are not required reading for local setup.

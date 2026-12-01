@@ -352,3 +352,70 @@ revoke execute on function public.accept_invitation(text) from public, anon;
 grant execute on function public.create_organization(text, text) to authenticated;
 grant execute on function public.preview_invitation(text) to anon, authenticated;
 grant execute on function public.accept_invitation(text) to authenticated;
+
+
+-- Privilege and entitlement boundaries: role changes, invitations, and plan
+-- changes are API/service-role operations so they can be checked and audited.
+
+drop policy if exists org_members_update on public.org_members;
+drop policy if exists invitations_write on public.invitations;
+drop policy if exists organizations_update on public.organizations;
+
+
+create or replace function public.protect_last_owner()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if old.role = 'owner' and (new.role <> 'owner' or new.status <> 'active') then
+    if not exists (
+      select 1
+      from public.org_members
+      where org_id = old.org_id
+        and role = 'owner'
+        and status = 'active'
+        and user_id <> old.user_id
+    ) then
+      raise exception 'organization must keep at least one active owner' using errcode = '23514';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists org_members_protect_owner on public.org_members;
+create trigger org_members_protect_owner
+  before update on public.org_members
+  for each row execute function public.protect_last_owner();
+
+-- Owners must transfer ownership instead of deleting their own membership.
+-- Privileged removal goes through the API, which checks the last owner.
+drop policy if exists org_members_delete on public.org_members;
+create policy org_members_delete on public.org_members
+  for delete using (
+    role <> 'owner'
+    and (
+      user_id = auth.uid()
+      or public.has_org_role(org_id, array['owner', 'admin'])
+    )
+  );
+
+
+-- Enable row level security on the tenancy tables.
+--
+-- The policies for these tables were defined in 0002/0012/0014, but RLS was
+-- never enabled, so Postgres ignored them and the tables were readable and
+-- writable by any client holding the anon key. Enabling it here activates the
+-- existing policies (and the 0014 drops that intentionally removed direct
+-- write access for roles, invitations, and plan changes).
+--
+-- `profiles` already enables RLS in 0002. Service-role and SECURITY DEFINER
+-- RPCs (create_organization, preview_invitation, accept_invitation) bypass
+-- RLS and continue to work.
+alter table public.organizations enable row level security;
+alter table public.org_members enable row level security;
+alter table public.teams enable row level security;
+alter table public.team_members enable row level security;
+alter table public.invitations enable row level security;

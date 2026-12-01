@@ -1,6 +1,6 @@
 -- Global taxonomy presets. No demo/tenant data is seeded here.
 
-insert into public.direction_presets (org_id, key, label, config, is_system)
+insert into workos.direction_presets (org_id, key, label, config, is_system)
 values
   (
     null,
