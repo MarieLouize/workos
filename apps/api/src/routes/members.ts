@@ -33,7 +33,7 @@ async function audit(input: {
   before?: unknown;
   after?: unknown;
 }) {
-  await serviceClient().from('audit_log').insert({
+  await serviceClient().schema('workos').from('audit_log').insert({
     org_id: input.orgId,
     actor_id: input.actorId,
     action: input.action,

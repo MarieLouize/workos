@@ -31,7 +31,7 @@ export async function getOrgPlan(orgId: string): Promise<string> {
 export async function getUsage(orgId: string): Promise<UsageSnapshot> {
   const periodStart = currentPeriodStart();
   const { data, error } = await serviceClient()
-    .from('usage_counters')
+    .schema('workos').from('usage_counters')
     .select('period_start,scrapes,generations,tokens,storage_bytes')
     .eq('org_id', orgId)
     .eq('period_start', periodStart)
@@ -131,7 +131,7 @@ export async function usageSummary(orgId: string): Promise<UsageSummary> {
   const [plan, usage, seats] = await Promise.all([getOrgPlan(orgId), getUsage(orgId), getSeatUsage(orgId)]);
   const limits = planLimits(plan);
   const { count: activeProfiles } = await serviceClient()
-    .from('search_profiles')
+    .schema('workos').from('search_profiles')
     .select('*', { count: 'exact', head: true })
     .eq('org_id', orgId)
     .eq('active', true);

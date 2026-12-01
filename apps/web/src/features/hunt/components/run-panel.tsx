@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -164,7 +165,7 @@ export function RunPanel({
     queryKey: ['runs', org.id, profileId],
     queryFn: async () => {
       const { data, error: queryError } = await getSupabase()
-        .from('scrape_runs')
+        .schema('workos').from('scrape_runs')
         .select('*')
         .eq('org_id', org.id)
         .eq('search_profile_id', profileId)
@@ -188,7 +189,7 @@ export function RunPanel({
       .channel(`scrape-runs-${profileId}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'scrape_runs', filter: `search_profile_id=eq.${profileId}` },
+        { event: '*', schema: 'workos', table: 'scrape_runs', filter: `search_profile_id=eq.${profileId}` },
         () => {
           void queryClient.invalidateQueries({ queryKey: ['runs', org.id, profileId] });
         },
@@ -281,7 +282,9 @@ export function RunPanel({
         </Button>
       </div>
       <p className="mt-1 text-xs text-muted">
-        Uses the saved snapshot. Matched jobs land in Pipeline; skipped and failed sources appear below.
+        Uses the saved snapshot. Matched jobs land in Opportunities. Scheduled runs are unified across all
+        active profiles from the <Link className="underline" to={`/${org.slug}/sync`}>Sync page</Link>; use this
+        button for a single-profile test.
         {hasUnsavedChanges ? ' Save your edits before running.' : ''}
       </p>
 

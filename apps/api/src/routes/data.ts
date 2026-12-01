@@ -35,8 +35,30 @@ const EXPORT_TABLES = [
   'audit_log',
 ] as const;
 
+const WORKOS_TABLES = new Set<string>([
+  'career_profiles',
+  'context_facts',
+  'context_documents',
+  'direction_presets',
+  'search_profiles',
+  'search_profile_versions',
+  'target_companies',
+  'scrape_runs',
+  'scrape_run_items',
+  'opportunities',
+  'applications',
+  'artifacts',
+  'artifact_claims',
+  'llm_runs',
+  'signals',
+  'content_pieces',
+  'post_metrics',
+  'usage_counters',
+  'audit_log',
+]);
+
 async function tableRows(table: string, orgId: string): Promise<unknown[]> {
-  const client = serviceClient() as unknown as {
+  type TableClient = {
     from: (name: string) => {
       select: (columns: string) => {
         eq: (column: string, value: string) => {
@@ -48,6 +70,10 @@ async function tableRows(table: string, orgId: string): Promise<unknown[]> {
       };
     };
   };
+
+  const client = (WORKOS_TABLES.has(table)
+    ? serviceClient().schema('workos')
+    : serviceClient()) as unknown as TableClient;
 
   const { data, error } = await client.from(table).select('*').eq('org_id', orgId).limit(5000);
   if (error) throw new HttpError(500, 'export_failed', `${table}: ${error.message}`);
@@ -85,7 +111,7 @@ dataRouter.get(
     );
     const tables = Object.fromEntries(entries);
 
-    await serviceClient().from('audit_log').insert({
+    await serviceClient().schema('workos').from('audit_log').insert({
       org_id: params.orgId,
       actor_id: req.user!.id,
       action: 'org.exported',

@@ -6,6 +6,11 @@ export interface ApiError {
   issues?: unknown;
 }
 
+function apiBase(): string {
+  const configured = import.meta.env.VITE_API_URL as string | undefined;
+  return configured?.replace(/\/$/, '') || '/api';
+}
+
 export class ApiRequestError extends Error {
   constructor(
     readonly status: number,
@@ -35,7 +40,7 @@ export async function apiFetch<T>(
   if (init.body !== undefined) headers.set('Content-Type', 'application/json');
   if (orgId) headers.set('X-Org-Id', orgId);
 
-  const response = await fetch(`/api${path}`, { ...init, headers });
+  const response = await fetch(`${apiBase()}${path}`, { ...init, headers });
   const body = (await response.json().catch(() => null)) as (T & ApiError) | null;
 
   if (!response.ok) {
@@ -57,7 +62,7 @@ export async function apiDownload(path: string, orgId: string, filename: string)
   } = await supabase.auth.getSession();
   if (!session) throw new ApiRequestError(401, 'unauthorized', 'Sign in to continue');
 
-  const response = await fetch(`/api${path}`, {
+  const response = await fetch(`${apiBase()}${path}`, {
     headers: {
       Authorization: `Bearer ${session.access_token}`,
       'X-Org-Id': orgId,

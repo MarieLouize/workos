@@ -5,16 +5,20 @@ import {
   Briefcase,
   FileText,
   LayoutDashboard,
+  Layers,
   LogOut,
   Megaphone,
   Menu,
   Moon,
   Settings,
   Sun,
+  UserRound,
+  RefreshCw,
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useAuth, type OrgSummary } from './auth';
+import { useActiveCareerProfile } from './career-profile';
 import { getSupabase } from '@/lib/supabase/client';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +26,9 @@ import { IconButton } from '@/components/ui/icon-button';
 
 const NAV = [
   { to: 'today', label: 'Today', icon: LayoutDashboard },
+  { to: 'context', label: 'Context', icon: UserRound },
+  { to: 'opportunities', label: 'Opportunities', icon: Layers },
+  { to: 'sync', label: 'Sync', icon: RefreshCw },
   { to: 'hunt', label: 'Hunt', icon: Briefcase },
   { to: 'studio', label: 'Studio', icon: FileText },
   { to: 'publish', label: 'Publish', icon: Megaphone },
@@ -105,6 +112,7 @@ function Brand() {
 export function AppShell({ org }: { org: OrgSummary }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user, orgs, setActiveOrg } = useAuth();
+  const { profiles, profile, setActive: setActiveProfile } = useActiveCareerProfile(org.id);
   const navigate = useNavigate();
   const theme = useTheme();
 
@@ -137,6 +145,27 @@ export function AppShell({ org }: { org: OrgSummary }) {
             {orgs.map((candidate) => (
               <option key={candidate.id} value={candidate.id}>
                 {candidate.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="mt-3">
+          <label className="px-2 text-[10px] font-semibold uppercase tracking-wider text-muted" htmlFor="profile-switcher">
+            Career profile
+          </label>
+          <select
+            id="profile-switcher"
+            value={profile?.id ?? ''}
+            onChange={(event) => {
+              const next = profiles.find((candidate) => candidate.id === event.target.value);
+              if (next) setActiveProfile(next);
+            }}
+            className="mt-1 h-9 w-full rounded-input border border-border bg-surface px-2 text-sm"
+          >
+            {profiles.length === 0 ? <option value="">No profile</option> : null}
+            {profiles.map((candidate) => (
+              <option key={candidate.id} value={candidate.id}>
+                {candidate.name} · {candidate.kind}
               </option>
             ))}
           </select>
@@ -217,6 +246,23 @@ export function AppShell({ org }: { org: OrgSummary }) {
               {orgs.map((candidate) => (
                 <option key={candidate.id} value={candidate.id}>
                   {candidate.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={profile?.id ?? ''}
+              onChange={(event) => {
+                const next = profiles.find((candidate) => candidate.id === event.target.value);
+                if (next) setActiveProfile(next);
+                setMobileOpen(false);
+              }}
+              className="mt-2 h-9 w-full rounded-input border border-border bg-surface-2 px-2 text-sm"
+              aria-label="Career profile"
+            >
+              {profiles.length === 0 ? <option value="">No profile</option> : null}
+              {profiles.map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {candidate.name} · {candidate.kind}
                 </option>
               ))}
             </select>

@@ -1,4 +1,4 @@
-import type { SeniorityLevel, SearchProfileConfig } from './search-profile.js';
+import type { JobTitleConfig, SeniorityLevel, SearchProfileConfig } from './search-profile.js';
 
 interface SeniorityPattern {
   level: SeniorityLevel;
@@ -37,8 +37,13 @@ function compileCustom(config: SearchProfileConfig): SeniorityPattern[] {
   return patterns;
 }
 
-export function detectSeniority(title: string, config: SearchProfileConfig): SeniorityResult {
+export function detectSeniority(
+  title: string,
+  config: SearchProfileConfig,
+  jobTitles?: JobTitleConfig[],
+): SeniorityResult {
   const text = (title || '').trim();
+  const normalized = text.toLowerCase();
   const custom = compileCustom(config);
   const all = [...custom, ...BUILTIN_PATTERNS];
 
@@ -53,7 +58,20 @@ export function detectSeniority(title: string, config: SearchProfileConfig): Sen
     }
   }
 
+  const matchedJobTitle = jobTitles
+    ?.filter((item) => item.keyword && normalized.includes(item.keyword.toLowerCase()))
+    .sort((a, b) => b.keyword.length - a.keyword.length)[0];
+  const allowedForTitle = matchedJobTitle?.seniority ?? [];
+
   if (detected === 'unspecified') {
+    if (allowedForTitle.length > 0) {
+      return {
+        level: detected,
+        included: null,
+        matchedPattern: null,
+        reason: `Seniority not stated; "${matchedJobTitle?.keyword}" allows ${allowedForTitle.join(', ')}.`,
+      };
+    }
     if (config.seniority.include.length > 0) {
       return {
         level: detected,
@@ -76,6 +94,23 @@ export function detectSeniority(title: string, config: SearchProfileConfig): Sen
       included: false,
       matchedPattern: matched,
       reason: `"${detected}" is excluded by this profile.`,
+    };
+  }
+
+  if (allowedForTitle.length > 0) {
+    if (!allowedForTitle.includes(detected)) {
+      return {
+        level: detected,
+        included: false,
+        matchedPattern: matched,
+        reason: `"${detected}" is not allowed for job title "${matchedJobTitle?.keyword}".`,
+      };
+    }
+    return {
+      level: detected,
+      included: true,
+      matchedPattern: matched,
+      reason: `"${detected}" is allowed for job title "${matchedJobTitle?.keyword}".`,
     };
   }
 

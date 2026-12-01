@@ -50,7 +50,7 @@ invitationsRouter.post(
       throw new HttpError(500, 'invite_failed', error.message);
     }
 
-    await serviceClient().from('audit_log').insert({
+    await serviceClient().schema('workos').from('audit_log').insert({
       org_id: orgId,
       actor_id: req.user!.id,
       action: 'invitation.created',

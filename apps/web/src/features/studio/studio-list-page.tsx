@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { FileText, Mail, MessageSquare, Plus, Send, Sparkles } from 'lucide-react';
 import type { ArtifactRow } from '@workos/db';
 import { useCurrentOrg } from '@/app/use-current-org';
+import { useActiveCareerProfile } from '@/app/career-profile';
 import { getSupabase } from '@/lib/supabase/client';
 import { PageContainer } from '@/app/app-shell';
 import { PageHeader } from '@/components/ui/page-header';
@@ -42,15 +43,18 @@ const FILTERS = ['all', 'draft', 'needs_evidence', 'approved', 'exported'] as co
 
 export function StudioListPage() {
   const org = useCurrentOrg();
+  const { profile } = useActiveCareerProfile(org.id);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
 
   const artifactsQuery = useQuery({
-    queryKey: ['artifacts', org.id],
+    queryKey: ['artifacts', org.id, profile?.id],
+    enabled: Boolean(profile),
     queryFn: async () => {
       const { data, error } = await getSupabase()
-        .from('artifacts')
+        .schema('workos').from('artifacts')
         .select('*')
         .eq('org_id', org.id)
+        .eq('career_profile_id', profile!.id)
         .order('created_at', { ascending: false })
         .limit(200);
       if (error) throw error;
@@ -62,7 +66,7 @@ export function StudioListPage() {
     queryKey: ['artifact-claims', org.id],
     queryFn: async () => {
       const { data, error } = await getSupabase()
-        .from('artifact_claims')
+        .schema('workos').from('artifact_claims')
         .select('artifact_id,support')
         .eq('org_id', org.id)
         .limit(2000);
@@ -75,7 +79,7 @@ export function StudioListPage() {
     queryKey: ['artifact-opportunities', org.id],
     queryFn: async () => {
       const { data, error } = await getSupabase()
-        .from('opportunities')
+        .schema('workos').from('opportunities')
         .select('id,title,company')
         .eq('org_id', org.id)
         .limit(400);
@@ -171,7 +175,7 @@ export function StudioListPage() {
         <EmptyState
           icon={FileText}
           title="No artifacts yet"
-          description="Pick a job from Pipeline and generate a resume, cover letter, or screening answer grounded in your context facts."
+          description="Pick a job from Opportunities and generate a resume, cover letter, or screening answer grounded in your context facts."
           action={
             <Button asChild variant="primary">
               <Link to={`/${org.slug}/studio/new`}>Generate the first artifact</Link>
@@ -179,7 +183,7 @@ export function StudioListPage() {
           }
           secondary={
             <Button asChild variant="secondary">
-              <Link to={`/${org.slug}/pipeline`}>Open Pipeline</Link>
+              <Link to={`/${org.slug}/opportunities`}>Open Opportunities</Link>
             </Button>
           }
         />

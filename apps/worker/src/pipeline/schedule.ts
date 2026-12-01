@@ -1,9 +1,9 @@
-import { parseExpression } from 'cron-parser';
+import cronParser from 'cron-parser';
 
 /** Next cron occurrence after `from`, or null for an invalid expression/timezone. */
 export function nextRunAt(cron: string, timezone: string, from: Date): Date | null {
   try {
-    const interval = parseExpression(cron, { currentDate: from, tz: timezone });
+    const interval = cronParser.parseExpression(cron, { currentDate: from, tz: timezone });
     return interval.next().toDate();
   } catch {
     return null;

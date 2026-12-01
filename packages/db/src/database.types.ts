@@ -1,446 +1,273 @@
+import type {
+  Database as GeneratedDatabase,
+  Json as GeneratedJson,
+} from './database.generated.js';
+
+export type { Json } from './database.generated.js';
+export type { Database as GeneratedDatabase } from './database.generated.js';
+
+type PublicSchema = GeneratedDatabase['public'];
+type PublicTables = PublicSchema['Tables'];
+
 /**
- * Hand-written until `pnpm db:types` runs against a live local Supabase.
- * Regenerate with: supabase gen types typescript --local > packages/db/src/database.types.ts
+ * Generated Supabase types describe CHECK-constrained text columns as `string`.
+ * The app benefits from the actual unions, so we narrow those columns here in
+ * one place instead of casting at every query site.
  */
-export type Json =
-  | string
-  | number
-  | boolean
-  | null
-  | { [key: string]: Json | undefined }
-  | Json[];
-
-export type OrganizationRow = {
-  id: string;
-  name: string;
-  slug: string;
-  plan: 'free' | 'pro' | 'team';
-  created_by: string;
-  settings: Json;
-  created_at: string;
-  updated_at: string;
+type OverrideTable<T extends { Row: object; Insert: object; Update: object }, O> = Omit<T, 'Row' | 'Insert' | 'Update'> & {
+  Row: Omit<T['Row'], keyof O> & O;
+  Insert: Omit<T['Insert'], keyof O> & Partial<O>;
+  Update: Omit<T['Update'], keyof O> & Partial<O>;
 };
 
-export type ProfileRow = {
-  id: string;
-  full_name: string | null;
-  avatar_url: string | null;
-  timezone: string;
-  locale: string;
-  created_at: string;
-  updated_at: string;
+type Plan = 'free' | 'pro' | 'team';
+type OrgRole = 'owner' | 'admin' | 'member' | 'viewer';
+type OrgStatus = 'active' | 'suspended';
+type InviteRole = 'admin' | 'member' | 'viewer';
+type InviteStatus = 'pending' | 'accepted' | 'revoked' | 'expired';
+type TeamMemberRole = 'lead' | 'member' | 'viewer';
+type CareerKind = 'personal' | 'brand' | 'client';
+type ContextKind =
+  | 'skill'
+  | 'experience'
+  | 'metric'
+  | 'constraint'
+  | 'voice'
+  | 'preference'
+  | 'education'
+  | 'project';
+type RunTrigger = 'manual' | 'schedule' | 'retry';
+type RunStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+type OpportunityStatus = 'new' | 'shortlisted' | 'rejected' | 'applied' | 'archived';
+type ApplicationStage =
+  | 'draft'
+  | 'applied'
+  | 'followed_up'
+  | 'interviewing'
+  | 'offer'
+  | 'rejected'
+  | 'withdrawn';
+type ArtifactKind = 'resume' | 'cover_letter' | 'form_answer' | 'outreach' | 'content_draft' | 'content_angle';
+type ArtifactStatus = 'draft' | 'needs_evidence' | 'approved' | 'exported' | 'archived';
+type ClaimSupport = 'supported' | 'weak' | 'unsupported';
+type LlmStatus = 'succeeded' | 'failed' | 'fallback';
+type ContentFormat = 'single' | 'thread' | 'card' | 'reply' | 'article';
+type ContentPlatform = 'linkedin' | 'x' | 'instagram' | 'threads' | 'blog' | 'other';
+type ContentStatus =
+  | 'idea'
+  | 'draft'
+  | 'needs_review'
+  | 'approved'
+  | 'scheduled'
+  | 'posted'
+  | 'measured'
+  | 'rejected';
+type SignalStatus = 'new' | 'saved' | 'used' | 'rejected';
+type JobStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+
+type NarrowTables = Omit<
+  PublicTables,
+  | 'organizations'
+  | 'org_members'
+  | 'invitations'
+  | 'team_members'
+  | 'career_profiles'
+  | 'context_facts'
+  | 'scrape_runs'
+  | 'opportunities'
+  | 'applications'
+  | 'artifacts'
+  | 'artifact_claims'
+  | 'llm_runs'
+  | 'content_pieces'
+  | 'signals'
+  | 'jobs'
+> & {
+  organizations: OverrideTable<PublicTables['organizations'], { plan: Plan }>;
+  org_members: OverrideTable<PublicTables['org_members'], { role: OrgRole; status: OrgStatus }>;
+  invitations: OverrideTable<PublicTables['invitations'], { role: InviteRole; status: InviteStatus }>;
+  team_members: OverrideTable<PublicTables['team_members'], { role: TeamMemberRole }>;
+  career_profiles: OverrideTable<PublicTables['career_profiles'], { kind: CareerKind }>;
+  context_facts: OverrideTable<PublicTables['context_facts'], { kind: ContextKind }>;
+  scrape_runs: OverrideTable<PublicTables['scrape_runs'], { trigger: RunTrigger; status: RunStatus }>;
+  opportunities: OverrideTable<PublicTables['opportunities'], { status: OpportunityStatus }>;
+  applications: OverrideTable<PublicTables['applications'], { stage: ApplicationStage }>;
+  artifacts: OverrideTable<PublicTables['artifacts'], { kind: ArtifactKind; status: ArtifactStatus }>;
+  artifact_claims: OverrideTable<PublicTables['artifact_claims'], { support: ClaimSupport }>;
+  llm_runs: OverrideTable<PublicTables['llm_runs'], { status: LlmStatus }>;
+  content_pieces: OverrideTable<
+    PublicTables['content_pieces'],
+    { format: ContentFormat; platform: ContentPlatform; status: ContentStatus }
+  >;
+  signals: OverrideTable<PublicTables['signals'], { status: SignalStatus }>;
+  jobs: OverrideTable<PublicTables['jobs'], { status: JobStatus }>;
 };
 
-export type OrgMemberRow = {
-  id: string;
-  org_id: string;
-  user_id: string;
-  role: 'owner' | 'admin' | 'member' | 'viewer';
-  status: 'active' | 'suspended';
-  invited_by: string | null;
-  joined_at: string;
-  created_at: string;
+type AppTableName =
+  | 'career_profiles'
+  | 'context_facts'
+  | 'context_documents'
+  | 'direction_presets'
+  | 'search_profiles'
+  | 'search_profile_versions'
+  | 'target_companies'
+  | 'scrape_runs'
+  | 'scrape_run_items'
+  | 'opportunities'
+  | 'applications'
+  | 'jobs'
+  | 'artifacts'
+  | 'artifact_claims'
+  | 'llm_runs'
+  | 'usage_counters'
+  | 'audit_log'
+  | 'notifications'
+  | 'signals'
+  | 'content_pieces'
+  | 'post_metrics';
+
+type SyncTrigger = 'manual' | 'schedule' | 'retry';
+type SyncStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+
+type OpportunityWithNotes = Omit<NarrowTables['opportunities'], 'Row' | 'Insert' | 'Update'> & {
+  Row: NarrowTables['opportunities']['Row'] & { notes: string | null };
+  Insert: NarrowTables['opportunities']['Insert'] & { notes?: string | null };
+  Update: NarrowTables['opportunities']['Update'] & { notes?: string | null };
 };
 
-export type TeamRow = {
-  id: string;
-  org_id: string;
-  name: string;
-  description: string | null;
-  created_at: string;
-  updated_at: string;
+type ScrapeRunWithSync = Omit<NarrowTables['scrape_runs'], 'Row' | 'Insert' | 'Update'> & {
+  Row: NarrowTables['scrape_runs']['Row'] & { sync_run_id: string | null };
+  Insert: NarrowTables['scrape_runs']['Insert'] & { sync_run_id?: string | null };
+  Update: NarrowTables['scrape_runs']['Update'] & { sync_run_id?: string | null };
 };
 
-export type TeamMemberRow = {
-  id: string;
-  org_id: string;
-  team_id: string;
-  user_id: string;
-  role: 'lead' | 'member' | 'viewer';
-  created_at: string;
-};
-
-export type CareerProfileRow = {
-  id: string;
-  org_id: string;
-  name: string;
-  kind: 'personal' | 'brand' | 'client';
-  headline: string | null;
-  location: string | null;
-  timezone: string;
-  work_authorization: string | null;
-  constraints: Json;
-  is_shared: boolean;
-  owner_user_id: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-export type ContextFactRow = {
-  id: string;
-  org_id: string;
-  career_profile_id: string;
-  kind:
-    | 'skill'
-    | 'experience'
-    | 'metric'
-    | 'constraint'
-    | 'voice'
-    | 'preference'
-    | 'education'
-    | 'project';
-  key: string;
-  value: Json;
-  evidence: string | null;
-  source_url: string | null;
-  proof_id: string | null;
-  verified: boolean;
-  verified_by: string | null;
-  last_used_at: string | null;
-  created_by: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-export type DirectionPresetRow = {
-  id: string;
-  org_id: string | null;
-  key: string;
-  label: string;
-  config: Json;
-  is_system: boolean;
-  created_at: string;
-  updated_at: string;
-};
-
-export type SearchProfileRow = {
-  id: string;
-  org_id: string;
-  career_profile_id: string;
-  name: string;
-  description: string | null;
-  config: Json;
-  version: number;
-  active: boolean;
-  created_by: string | null;
-  last_run_at: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-export type SearchProfileVersionRow = {
-  id: string;
-  org_id: string;
-  search_profile_id: string;
-  version: number;
-  config: Json;
-  created_by: string | null;
-  created_at: string;
-};
-
-
-export type ScrapeRunItemRow = {
-  id: string;
-  org_id: string;
-  run_id: string;
-  opportunity_id: string;
-  fit_score: number | null;
-  direction: string | null;
-  created_at: string;
-};
-
-export type ScrapeRunRow = {
-  id: string;
-  org_id: string;
-  search_profile_id: string | null;
-  config_snapshot: Json;
-  trigger: 'manual' | 'schedule' | 'retry';
-  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
-  stats: Json;
-  error: string | null;
-  started_by: string | null;
-  started_at: string | null;
-  finished_at: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-export type OpportunityRow = {
-  id: string;
-  org_id: string;
-  career_profile_id: string;
-  scrape_run_id: string | null;
-  source: string;
-  external_id: string | null;
-  url: string | null;
-  title: string;
-  company: string;
-  location: string | null;
-  description: string | null;
-  geo_eligibility: string | null;
-  salary_min: number | null;
-  salary_max: number | null;
-  currency: string | null;
-  seniority: string | null;
-  direction: string | null;
-  direction_confidence: number | null;
-  explanation: Json;
-  fit_score: number | null;
-  fit_rationale: string | null;
-  status: 'new' | 'shortlisted' | 'rejected' | 'applied' | 'archived';
-  dedupe_hash: string;
-  raw: Json;
-  date_posted: string | null;
-  discovered_at: string;
-  updated_at: string;
-};
-
-export type ApplicationRow = {
-  id: string;
-  org_id: string;
-  opportunity_id: string;
-  owner_user_id: string | null;
-  stage: 'draft' | 'applied' | 'followed_up' | 'interviewing' | 'offer' | 'rejected' | 'withdrawn';
-  applied_at: string | null;
-  next_action_at: string | null;
-  notes: string | null;
-  outcome: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-export type ArtifactRow = {
-  id: string;
-  org_id: string;
-  career_profile_id: string;
-  opportunity_id: string | null;
-  kind: 'resume' | 'cover_letter' | 'form_answer' | 'outreach' | 'content_draft' | 'content_angle';
-  status: 'draft' | 'needs_evidence' | 'approved' | 'exported' | 'archived';
-  title: string;
-  content: Json;
-  content_markdown: string | null;
-  storage_path: string | null;
-  model: string | null;
-  prompt_version: string | null;
-  base_artifact_id: string | null;
-  created_by: string | null;
-  approved_by: string | null;
-  approved_at: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-export type ArtifactClaimRow = {
-  id: string;
-  org_id: string;
-  artifact_id: string;
-  claim_text: string;
-  fact_id: string | null;
-  support: 'supported' | 'weak' | 'unsupported';
-  audit_note: string | null;
-  created_at: string;
-};
-
-export type LlmRunRow = {
-  id: string;
-  org_id: string;
-  task: string;
-  provider: string;
-  model: string;
-  prompt_version: string | null;
-  input_tokens: number | null;
-  output_tokens: number | null;
-  cost_usd: number | null;
-  latency_ms: number | null;
-  status: 'succeeded' | 'failed' | 'fallback';
-  error: string | null;
-  trace: Json;
-  created_by: string | null;
-  created_at: string;
-};
-
-export type SignalRow = {
-  id: string;
-  org_id: string;
-  career_profile_id: string;
-  source: string;
-  url: string | null;
-  title: string;
-  body: string | null;
-  tags: string[];
-  status: 'new' | 'saved' | 'used' | 'rejected';
-  captured_at: string;
-  created_at: string;
-  updated_at: string;
-};
-
-export type PostMetricRow = {
-  id: string;
-  org_id: string;
-  content_piece_id: string;
-  metric: string;
-  value: number;
-  captured_at: string;
-};
-
-export type ContentPieceRow = {
-  id: string;
-  org_id: string;
-  career_profile_id: string;
-  signal_id: string | null;
-  format: 'single' | 'thread' | 'card' | 'reply' | 'article';
-  platform: 'linkedin' | 'x' | 'instagram' | 'threads' | 'blog' | 'other';
-  body: string;
-  status: 'idea' | 'draft' | 'needs_review' | 'approved' | 'scheduled' | 'posted' | 'measured' | 'rejected';
-  expected_outcome: Json;
-  decision_note: string | null;
-  fact_ids: string[];
-  model: string | null;
-  prompt_version: string | null;
-  angle: string | null;
-  scheduled_for: string | null;
-  posted_url: string | null;
-  posted_at: string | null;
-  created_by: string | null;
-  approved_by: string | null;
-  approved_at: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-
-export type InvitationRow = {
-  id: string;
-  org_id: string;
-  email: string;
-  role: 'admin' | 'member' | 'viewer';
-  token_hash: string;
-  status: 'pending' | 'accepted' | 'revoked' | 'expired';
-  invited_by: string | null;
-  expires_at: string;
-  accepted_at: string | null;
-  created_at: string;
-};
-
-export type AuditLogRow = {
-  id: string;
-  org_id: string;
-  actor_id: string | null;
-  action: string;
-  entity_type: string;
-  entity_id: string | null;
-  before: Json | null;
-  after: Json | null;
-  ip: string | null;
-  created_at: string;
-};
-
-export type UsageCounterRow = {
-  id: string;
-  org_id: string;
-  period_start: string;
-  scrapes: number;
-  generations: number;
-  tokens: number;
-  storage_bytes: number;
-  created_at: string;
-  updated_at: string;
-};
-
-export type NotificationRow = {
-  id: string;
-  org_id: string;
-  user_id: string;
-  kind: string;
-  payload: Json;
-  read_at: string | null;
-  created_at: string;
-};
-
-export type JobRow = {
-  id: string;
-  org_id: string | null;
-  type: string;
-  payload: Json;
-  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
-  attempts: number;
-  max_attempts: number;
-  run_after: string;
-  locked_by: string | null;
-  locked_at: string | null;
-  last_error: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-type Table<Row> = {
-  Row: Row;
-  Insert: Partial<Row>;
-  Update: Partial<Row>;
+type SyncScheduleTable = {
+  Row: {
+    org_id: string;
+    enabled: boolean;
+    cron: string;
+    timezone: string;
+    max_results: number;
+    last_enqueued_at: string | null;
+    created_at: string;
+    updated_at: string;
+  };
+  Insert: {
+    org_id: string;
+    enabled?: boolean;
+    cron?: string;
+    timezone?: string;
+    max_results?: number;
+    last_enqueued_at?: string | null;
+    created_at?: string;
+    updated_at?: string;
+  };
+  Update: {
+    org_id?: string;
+    enabled?: boolean;
+    cron?: string;
+    timezone?: string;
+    max_results?: number;
+    last_enqueued_at?: string | null;
+    created_at?: string;
+    updated_at?: string;
+  };
   Relationships: [];
+  ComputedFields: never;
 };
 
-export interface Database {
-  public: {
-    Tables: {
-      profiles: Table<ProfileRow>;
-      organizations: Table<OrganizationRow>;
-      org_members: Table<OrgMemberRow>;
-      teams: Table<TeamRow>;
-      team_members: Table<TeamMemberRow>;
-      career_profiles: Table<CareerProfileRow>;
-      context_facts: Table<ContextFactRow>;
-      direction_presets: Table<DirectionPresetRow>;
-      search_profiles: Table<SearchProfileRow>;
-      search_profile_versions: Table<SearchProfileVersionRow>;
-      scrape_runs: Table<ScrapeRunRow>;
-      scrape_run_items: Table<ScrapeRunItemRow>;
-      opportunities: Table<OpportunityRow>;
-      applications: Table<ApplicationRow>;
-      artifacts: Table<ArtifactRow>;
-      artifact_claims: Table<ArtifactClaimRow>;
-      llm_runs: Table<LlmRunRow>;
-      content_pieces: Table<ContentPieceRow>;
-      signals: Table<SignalRow>;
-      post_metrics: Table<PostMetricRow>;
-      jobs: Table<JobRow>;
-      invitations: Table<InvitationRow>;
-      audit_log: Table<AuditLogRow>;
-      usage_counters: Table<UsageCounterRow>;
-      notifications: Table<NotificationRow>;
-    };
+type SyncRunTable = {
+  Row: {
+    id: string;
+    org_id: string;
+    trigger: SyncTrigger;
+    status: SyncStatus;
+    error: string | null;
+    started_by: string | null;
+    started_at: string | null;
+    finished_at: string | null;
+    created_at: string;
+    updated_at: string;
+  };
+  Insert: {
+    id?: string;
+    org_id: string;
+    trigger?: SyncTrigger;
+    status?: SyncStatus;
+    error?: string | null;
+    started_by?: string | null;
+    started_at?: string | null;
+    finished_at?: string | null;
+    created_at?: string;
+    updated_at?: string;
+  };
+  Update: {
+    id?: string;
+    org_id?: string;
+    trigger?: SyncTrigger;
+    status?: SyncStatus;
+    error?: string | null;
+    started_by?: string | null;
+    started_at?: string | null;
+    finished_at?: string | null;
+    created_at?: string;
+    updated_at?: string;
+  };
+  Relationships: [];
+  ComputedFields: never;
+};
+
+type BaseAppTables = Pick<NarrowTables, AppTableName>;
+type AppTables = Omit<BaseAppTables, 'scrape_runs' | 'opportunities'> & {
+  scrape_runs: ScrapeRunWithSync;
+  opportunities: OpportunityWithNotes;
+  sync_schedule: SyncScheduleTable;
+  sync_runs: SyncRunTable;
+};
+type IdentityTables = Omit<NarrowTables, AppTableName>;
+
+export type Database = Omit<GeneratedDatabase, 'public'> & {
+  public: Omit<PublicSchema, 'Tables'> & { Tables: IdentityTables };
+  workos: {
+    Tables: AppTables;
     Views: Record<string, never>;
-    Functions: {
-      create_organization: {
-        Args: { p_name: string; p_slug: string };
-        Returns: string;
-      };
-      accept_invitation: {
-        Args: { p_token: string };
-        Returns: string;
-      };
-      preview_invitation: {
-        Args: { p_token: string };
-        Returns: { org_id: string; org_name: string; email: string; role: string; expires_at: string }[];
-      };
-      claim_job: {
-        Args: { p_worker: string; p_types?: string[] | null };
-        Returns: JobRow[];
-      };
-      finish_job: {
-        Args: { p_id: string; p_status: string; p_error?: string | null };
-        Returns: void;
-      };
-      reap_stale_jobs: {
-        Args: { p_stale_after?: string };
-        Returns: number;
-      };
-      increment_usage: {
-        Args: { p_org: string; p_scrapes?: number; p_generations?: number; p_tokens?: number };
-        Returns: UsageCounterRow;
-      };
-    };
+    Functions: Record<string, never>;
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };
-}
+};
+
+type RowOf<K extends keyof NarrowTables> = NarrowTables[K]['Row'];
+
+export type ProfileRow = RowOf<'profiles'>;
+export type OrganizationRow = RowOf<'organizations'>;
+export type OrgMemberRow = RowOf<'org_members'>;
+export type TeamRow = RowOf<'teams'>;
+export type TeamMemberRow = RowOf<'team_members'>;
+export type InvitationRow = RowOf<'invitations'>;
+export type CareerProfileRow = RowOf<'career_profiles'>;
+export type ContextFactRow = RowOf<'context_facts'>;
+export type ContextDocumentRow = RowOf<'context_documents'>;
+export type DirectionPresetRow = RowOf<'direction_presets'>;
+export type SearchProfileRow = RowOf<'search_profiles'>;
+export type SearchProfileVersionRow = RowOf<'search_profile_versions'>;
+export type TargetCompanyRow = RowOf<'target_companies'>;
+export type ScrapeRunRow = RowOf<'scrape_runs'>;
+export type ScrapeRunItemRow = RowOf<'scrape_run_items'>;
+export type OpportunityRow = AppTables['opportunities']['Row'];
+export type ApplicationRow = RowOf<'applications'>;
+export type ArtifactRow = RowOf<'artifacts'>;
+export type ArtifactClaimRow = RowOf<'artifact_claims'>;
+export type LlmRunRow = RowOf<'llm_runs'>;
+export type SignalRow = RowOf<'signals'>;
+export type ContentPieceRow = RowOf<'content_pieces'>;
+export type PostMetricRow = RowOf<'post_metrics'>;
+export type JobRow = RowOf<'jobs'>;
+export type UsageCounterRow = RowOf<'usage_counters'>;
+export type AuditLogRow = RowOf<'audit_log'>;
+export type NotificationRow = RowOf<'notifications'>;
+export type SyncScheduleRow = SyncScheduleTable['Row'];
+export type SyncRunRow = SyncRunTable['Row'];
+
+// Keep the generated JSON type available without importing the generated file directly.
+export type AppJson = GeneratedJson;

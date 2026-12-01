@@ -261,7 +261,7 @@ create or replace function public.create_organization(p_name text, p_slug text)
 returns uuid
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -289,7 +289,7 @@ $$;
 create or replace function public.preview_invitation(p_token text)
 returns table (org_id uuid, org_name text, email text, role text, expires_at timestamptz)
 language sql stable security definer
-set search_path = public
+set search_path = public, extensions
 as $$
   select i.org_id, o.name, i.email, i.role, i.expires_at
   from public.invitations i

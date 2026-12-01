@@ -2,12 +2,14 @@
  * Cross-tenant RLS check.
  *
  * Requires a running Supabase instance and server-side credentials:
- *   SUPABASE_URL=... SUPABASE_ANON_KEY=... SUPABASE_SERVICE_ROLE_KEY=... pnpm test:rls
+ *   SUPABASE_URL=... SUPABASE_ANON_KEY=... SUPABASE_SERVICE_ROLE_KEY=... npm run test:rls
  *
  * Creates two verified users, an org and a search profile for each, then proves
  * that neither user can read or mutate the other tenant's data. Cleans up after
  * itself. Run this against local Supabase and in CI once Docker is available.
  */
+import 'dotenv/config';
+import './websocket.js';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID } from 'node:crypto';
 
@@ -68,7 +70,7 @@ async function makeTenant(label: string): Promise<Tenant> {
   if (orgError) throw orgError;
 
   const { data: career, error: careerError } = await client
-    .from('career_profiles')
+    .schema('workos').from('career_profiles')
     .insert({
       org_id: orgId as string,
       name: `${label} career`,
@@ -80,7 +82,7 @@ async function makeTenant(label: string): Promise<Tenant> {
   if (careerError) throw careerError;
 
   const { data: profile, error: profileError } = await client
-    .from('search_profiles')
+    .schema('workos').from('search_profiles')
     .insert({
       org_id: orgId as string,
       career_profile_id: career.id,
@@ -129,14 +131,58 @@ async function main() {
   const aOrgsForB = await b.client.from('organizations').select('id').eq('id', a.orgId);
   check('B cannot read A organization', (aOrgsForB.data ?? []).length === 0, aOrgsForB.error?.message);
 
-  const aProfilesForB = await b.client.from('search_profiles').select('id').eq('org_id', a.orgId);
+  const aOrgMembersForB = await b.client.from('org_members').select('id').eq('org_id', a.orgId);
+  check('B cannot read A org members', (aOrgMembersForB.data ?? []).length === 0, aOrgMembersForB.error?.message);
+
+  const aInvitesForB = await b.client.from('invitations').select('id').eq('org_id', a.orgId);
+  check('B cannot read A invitations', (aInvitesForB.data ?? []).length === 0, aInvitesForB.error?.message);
+
+  const aTeam = await a.client
+    .from('teams')
+    .insert({ org_id: a.orgId, name: 'A team' })
+    .select('id')
+    .single();
+  check('A can create a team in its org', !aTeam.error && Boolean(aTeam.data), aTeam.error?.message);
+
+  if (aTeam.data) {
+    const aTeamMember = await a.client.from('team_members').insert({
+      org_id: a.orgId,
+      team_id: aTeam.data.id,
+      user_id: a.userId,
+      role: 'lead',
+    });
+    check('A can add a member to its team', !aTeamMember.error, aTeamMember.error?.message);
+
+    const aTeamsForB = await b.client.from('teams').select('id').eq('org_id', a.orgId);
+    check('B cannot read A teams', (aTeamsForB.data ?? []).length === 0, aTeamsForB.error?.message);
+
+    const aTeamMembersForB = await b.client.from('team_members').select('id').eq('org_id', a.orgId);
+    check('B cannot read A team members', (aTeamMembersForB.data ?? []).length === 0, aTeamMembersForB.error?.message);
+
+    const teamInsertByB = await b.client
+      .from('teams')
+      .insert({ org_id: a.orgId, name: 'intruder' })
+      .select('id');
+    check('B cannot create a team in A', (teamInsertByB.data ?? []).length === 0, teamInsertByB.error?.message);
+
+    const teamMemberInsertByB = await b.client
+      .from('team_members')
+      .insert({ org_id: a.orgId, team_id: aTeam.data.id, user_id: b.userId, role: 'member' })
+      .select('id');
+    check('B cannot add a team member to A', (teamMemberInsertByB.data ?? []).length === 0, teamMemberInsertByB.error?.message);
+
+    const ownTeamMembers = await a.client.from('team_members').select('id').eq('org_id', a.orgId);
+    check('A can read its own team members', (ownTeamMembers.data ?? []).length === 1, ownTeamMembers.error?.message);
+  }
+
+  const aProfilesForB = await b.client.schema('workos').from('search_profiles').select('id').eq('org_id', a.orgId);
   check('B cannot read A search profiles', (aProfilesForB.data ?? []).length === 0, aProfilesForB.error?.message);
 
-  const aProfileByIdForB = await b.client.from('search_profiles').select('id').eq('id', a.profileId);
+  const aProfileByIdForB = await b.client.schema('workos').from('search_profiles').select('id').eq('id', a.profileId);
   check('B cannot read A profile by id', (aProfileByIdForB.data ?? []).length === 0, aProfileByIdForB.error?.message);
 
   const updateByB = await b.client
-    .from('search_profiles')
+    .schema('workos').from('search_profiles')
     .update({ name: 'hacked' })
     .eq('id', a.profileId)
     .select('id');
@@ -151,8 +197,11 @@ async function main() {
   });
   check('B cannot create an invite in A', Boolean(inviteByB.error), inviteByB.error?.code);
 
-  const ownProfiles = await a.client.from('search_profiles').select('id').eq('org_id', a.orgId);
+  const ownProfiles = await a.client.schema('workos').from('search_profiles').select('id').eq('org_id', a.orgId);
   check('A can read its own profiles', (ownProfiles.data ?? []).length === 1, ownProfiles.error?.message);
+
+  const ownOrgMembers = await a.client.from('org_members').select('id').eq('org_id', a.orgId);
+  check('A can read its own org members', (ownOrgMembers.data ?? []).length === 1, ownOrgMembers.error?.message);
 
   const planUpdate = await a.client
     .from('organizations')
@@ -184,7 +233,7 @@ async function main() {
     selfPromote.error?.message,
   );
 
-  const artifactInsert = await a.client.from('artifacts').insert({
+  const artifactInsert = await a.client.schema('workos').from('artifacts').insert({
     org_id: a.orgId,
     career_profile_id: a.careerProfileId,
     kind: 'resume',
@@ -205,8 +254,8 @@ async function main() {
 
   // Cleanup (service role).
   for (const tenant of [a, b]) {
-    await admin.from('search_profiles').delete().eq('org_id', tenant.orgId);
-    await admin.from('career_profiles').delete().eq('org_id', tenant.orgId);
+    await admin.schema('workos').from('search_profiles').delete().eq('org_id', tenant.orgId);
+    await admin.schema('workos').from('career_profiles').delete().eq('org_id', tenant.orgId);
     await admin.from('organizations').delete().eq('id', tenant.orgId);
     await admin.auth.admin.deleteUser(tenant.userId);
   }

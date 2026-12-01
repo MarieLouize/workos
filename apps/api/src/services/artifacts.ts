@@ -16,6 +16,7 @@ import {
 } from '@workos/llm';
 import type {
   ArtifactRow,
+  CareerProfileRow,
   ContextFactRow,
   Json,
   OpportunityRow,
@@ -79,7 +80,7 @@ function rankFacts(rows: ContextFactRow[], opportunity: OpportunityRow): Artifac
 
 async function loadOpportunity(orgId: string, opportunityId: string): Promise<OpportunityRow> {
   const { data, error } = await serviceClient()
-    .from('opportunities')
+    .schema('workos').from('opportunities')
     .select('*')
     .eq('id', opportunityId)
     .eq('org_id', orgId)
@@ -89,9 +90,36 @@ async function loadOpportunity(orgId: string, opportunityId: string): Promise<Op
   return data;
 }
 
+async function loadCareerProfile(orgId: string, careerProfileId: string): Promise<CareerProfileRow> {
+  const { data, error } = await serviceClient()
+    .schema('workos').from('career_profiles')
+    .select('*')
+    .eq('id', careerProfileId)
+    .eq('org_id', orgId)
+    .maybeSingle();
+  if (error) throw new HttpError(500, 'career_profile_lookup_failed', error.message);
+  if (!data) throw new HttpError(404, 'career_profile_not_found', 'Career profile not found');
+  return data;
+}
+
+function contactOf(profile: CareerProfileRow) {
+  const links =
+    profile.links && typeof profile.links === 'object' && !Array.isArray(profile.links)
+      ? Object.values(profile.links).filter((value): value is string => typeof value === 'string' && value.length > 0)
+      : [];
+
+  return {
+    name: profile.name,
+    email: profile.email ?? undefined,
+    phone: profile.phone ?? undefined,
+    location: profile.location ?? undefined,
+    links,
+  };
+}
+
 async function loadFacts(orgId: string, careerProfileId: string): Promise<ContextFactRow[]> {
   const { data, error } = await serviceClient()
-    .from('context_facts')
+    .schema('workos').from('context_facts')
     .select('*')
     .eq('org_id', orgId)
     .eq('career_profile_id', careerProfileId)
@@ -102,7 +130,7 @@ async function loadFacts(orgId: string, careerProfileId: string): Promise<Contex
 
 async function loadArtifact(orgId: string, artifactId: string): Promise<ArtifactRow> {
   const { data, error } = await serviceClient()
-    .from('artifacts')
+    .schema('workos').from('artifacts')
     .select('*')
     .eq('id', artifactId)
     .eq('org_id', orgId)
@@ -120,7 +148,7 @@ async function replaceClaims(input: {
   facts: GroundingFact[];
 }): Promise<void> {
   const { error: deleteError } = await serviceClient()
-    .from('artifact_claims')
+    .schema('workos').from('artifact_claims')
     .delete()
     .eq('artifact_id', input.artifactId);
   if (deleteError) throw new HttpError(500, 'claims_update_failed', deleteError.message);
@@ -128,7 +156,7 @@ async function replaceClaims(input: {
   if (input.grounding.claims.length === 0) return;
   const validIds = new Set(input.facts.map((fact) => fact.id));
 
-  const { error } = await serviceClient().from('artifact_claims').insert(
+  const { error } = await serviceClient().schema('workos').from('artifact_claims').insert(
     input.grounding.claims.map((claim) => ({
       org_id: input.orgId,
       artifact_id: input.artifactId,
@@ -145,6 +173,7 @@ export async function generateArtifact(input: GenerateArtifactInput): Promise<Ge
   await enforceUsage(input.orgId, 'generations');
   await enforceTokenBudget(input.orgId);
   const opportunity = await loadOpportunity(input.orgId, input.opportunityId);
+  const careerProfile = await loadCareerProfile(input.orgId, opportunity.career_profile_id);
   const factRows = await loadFacts(input.orgId, opportunity.career_profile_id);
 
   if (factRows.length === 0) {
@@ -242,12 +271,13 @@ export async function generateArtifact(input: GenerateArtifactInput): Promise<Ge
   }
 
   if (input.question) content = { ...content, question: input.question };
+  content = { ...content, contact: contactOf(careerProfile) };
 
   const grounding = auditArtifactContent(content, groundingFacts);
   const status = grounding.unsupported > 0 ? 'needs_evidence' : 'draft';
 
   const { data: artifact, error: insertError } = await serviceClient()
-    .from('artifacts')
+    .schema('workos').from('artifacts')
     .insert({
       org_id: input.orgId,
       career_profile_id: opportunity.career_profile_id,
@@ -255,7 +285,7 @@ export async function generateArtifact(input: GenerateArtifactInput): Promise<Ge
       kind: input.kind,
       status,
       title: content.title,
-      content: content as unknown as Json,
+      content: content as unknown as NonNullable<Json>,
       content_markdown: renderArtifactMarkdown(content),
       model: usedModel,
       prompt_version: prompt.promptVersion,
@@ -274,7 +304,7 @@ export async function generateArtifact(input: GenerateArtifactInput): Promise<Ge
     facts: groundingFacts,
   });
 
-  const { error: runError } = await serviceClient().from('llm_runs').insert({
+  const { error: runError } = await serviceClient().schema('workos').from('llm_runs').insert({
     org_id: input.orgId,
     task: prompt.task,
     provider: usedProvider,
@@ -291,7 +321,7 @@ export async function generateArtifact(input: GenerateArtifactInput): Promise<Ge
       factCount: facts.length,
       baseArtifactId: input.baseArtifactId ?? null,
       fallback: llmStatus !== 'succeeded',
-    } as unknown as Json,
+    } as unknown as NonNullable<Json>,
     created_by: input.userId,
   });
   if (runError) console.error(`[artifacts] could not write llm_run: ${runError.message}`);
@@ -301,7 +331,7 @@ export async function generateArtifact(input: GenerateArtifactInput): Promise<Ge
     tokens: usage.inputTokens + usage.outputTokens,
   });
 
-  await serviceClient().from('audit_log').insert({
+  await serviceClient().schema('workos').from('audit_log').insert({
     org_id: input.orgId,
     actor_id: input.userId,
     action: 'artifact.generated',
@@ -345,6 +375,7 @@ export async function updateArtifactContent(input: {
   userId: string;
 }): Promise<{ artifact: ArtifactRow; grounding: GroundingReport }> {
   const artifact = await loadArtifact(input.orgId, input.artifactId);
+  const careerProfile = await loadCareerProfile(input.orgId, artifact.career_profile_id);
   const factRows = await loadFacts(input.orgId, artifact.career_profile_id);
   const groundingFacts: GroundingFact[] = factRows.map((row) => ({
     id: row.id,
@@ -355,15 +386,16 @@ export async function updateArtifactContent(input: {
     evidence: row.evidence,
   }));
 
-  const grounding = auditArtifactContent(input.content, groundingFacts);
+  const contentWithContact = { ...input.content, contact: contactOf(careerProfile) };
+  const grounding = auditArtifactContent(contentWithContact, groundingFacts);
   const status = grounding.unsupported > 0 ? 'needs_evidence' : 'draft';
 
   const { data, error } = await serviceClient()
-    .from('artifacts')
+    .schema('workos').from('artifacts')
     .update({
       title: input.content.title,
-      content: input.content as unknown as Json,
-      content_markdown: renderArtifactMarkdown(input.content),
+      content: contentWithContact as unknown as NonNullable<Json>,
+      content_markdown: renderArtifactMarkdown(contentWithContact),
       status,
       approved_by: null,
       approved_at: null,
@@ -382,7 +414,7 @@ export async function updateArtifactContent(input: {
     facts: groundingFacts,
   });
 
-  await serviceClient().from('audit_log').insert({
+  await serviceClient().schema('workos').from('audit_log').insert({
     org_id: input.orgId,
     actor_id: input.userId,
     action: 'artifact.updated',
@@ -402,7 +434,7 @@ export async function approveArtifact(input: {
   await loadArtifact(input.orgId, input.artifactId);
 
   const { data: claims, error } = await serviceClient()
-    .from('artifact_claims')
+    .schema('workos').from('artifact_claims')
     .select('support')
     .eq('artifact_id', input.artifactId);
   if (error) throw new HttpError(500, 'claims_lookup_failed', error.message);
@@ -421,7 +453,7 @@ export async function approveArtifact(input: {
   }
 
   const { data, error: updateError } = await serviceClient()
-    .from('artifacts')
+    .schema('workos').from('artifacts')
     .update({
       status: 'approved',
       approved_by: input.userId,
@@ -434,7 +466,7 @@ export async function approveArtifact(input: {
 
   if (updateError) throw new HttpError(500, 'artifact_approve_failed', updateError.message);
 
-  await serviceClient().from('audit_log').insert({
+  await serviceClient().schema('workos').from('audit_log').insert({
     org_id: input.orgId,
     actor_id: input.userId,
     action: 'artifact.approved',
@@ -456,7 +488,7 @@ export async function exportArtifactPdf(input: {
   }
 
   const { data: claims, error: claimsError } = await serviceClient()
-    .from('artifact_claims')
+    .schema('workos').from('artifact_claims')
     .select('support')
     .eq('artifact_id', input.artifactId);
   if (claimsError) throw new HttpError(500, 'claims_lookup_failed', claimsError.message);
@@ -485,12 +517,12 @@ export async function exportArtifactPdf(input: {
   }
 
   await serviceClient()
-    .from('artifacts')
+    .schema('workos').from('artifacts')
     .update({ status: 'exported', storage_path: path })
     .eq('id', artifact.id)
     .eq('org_id', input.orgId);
 
-  await serviceClient().from('audit_log').insert({
+  await serviceClient().schema('workos').from('audit_log').insert({
     org_id: input.orgId,
     actor_id: input.userId,
     action: 'artifact.exported',
@@ -519,7 +551,7 @@ export async function diffArtifact(orgId: string, artifactId: string): Promise<A
     base = await loadArtifact(orgId, artifact.base_artifact_id);
   } else if (artifact.opportunity_id) {
     const { data } = await serviceClient()
-      .from('artifacts')
+      .schema('workos').from('artifacts')
       .select('*')
       .eq('org_id', orgId)
       .eq('opportunity_id', artifact.opportunity_id)

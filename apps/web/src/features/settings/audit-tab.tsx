@@ -46,7 +46,7 @@ export function AuditTab({ org }: { org: OrgSummary }) {
     enabled: canView,
     queryFn: async () => {
       const { data, error } = await getSupabase()
-        .from('audit_log')
+        .schema('workos').from('audit_log')
         .select('*')
         .eq('org_id', org.id)
         .order('created_at', { ascending: false })

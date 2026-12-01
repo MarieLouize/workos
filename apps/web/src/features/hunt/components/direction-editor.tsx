@@ -1,10 +1,11 @@
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
-import type { DirectionConfig } from '@workos/core';
+import { jobTitlesForDirection, type DirectionConfig } from '@workos/core';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { KeywordChips, ToggleRow } from './keyword-chips';
+import { JobTitlesEditor } from './job-titles-editor';
 import { keyFromLabel } from '../config-utils';
 
 export function DirectionEditor({
@@ -38,6 +39,7 @@ export function DirectionEditor({
         label: 'New direction',
         enabled: true,
         titleKeywords: [],
+        jobTitles: [],
         bodyKeywords: [],
         excludeKeywords: [],
         minScore: 2,
@@ -127,12 +129,19 @@ export function DirectionEditor({
           </div>
 
           <div className="mt-3 space-y-3">
-            <FormField label="Title keywords" htmlFor={`direction-title-${index}`} hint="Weighted 3× and checked before body terms.">
-              <KeywordChips
-                id={`direction-title-${index}`}
-                values={direction.titleKeywords}
-                onChange={(values) => update(index, { titleKeywords: values })}
-                placeholder="e.g. customer success"
+            <FormField
+              label="Job titles"
+              htmlFor={`direction-title-${index}`}
+              hint="Scrape keywords matched against listing titles. Each job title can have its own seniority filter."
+            >
+              <JobTitlesEditor
+                jobTitles={jobTitlesForDirection(direction)}
+                onChange={(jobTitles) => {
+                  update(index, {
+                    jobTitles,
+                    titleKeywords: jobTitles.map((item) => item.keyword.trim()).filter(Boolean),
+                  });
+                }}
               />
             </FormField>
             <FormField label="Body keywords" htmlFor={`direction-body-${index}`} hint="Weighted 1×; require enough signal to pass min score.">

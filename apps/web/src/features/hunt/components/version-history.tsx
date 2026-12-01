@@ -20,7 +20,7 @@ export function VersionHistory({
     queryKey: ['search-profile-versions', profileId],
     queryFn: async () => {
       const { data, error } = await getSupabase()
-        .from('search_profile_versions')
+        .schema('workos').from('search_profile_versions')
         .select('version,created_at,config')
         .eq('search_profile_id', profileId)
         .order('version', { ascending: false })

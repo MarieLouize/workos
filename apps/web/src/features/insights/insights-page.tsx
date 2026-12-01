@@ -134,7 +134,7 @@ export function InsightsPage() {
               tone={data.runs.successRate >= 80 ? 'success' : data.runs.failed > 0 ? 'warning' : 'default'}
             />
             <Stat
-              label="Pipeline leads"
+              label="Opportunities"
               value={data.opportunities.total}
               hint={`${data.opportunities.applied} applied · avg fit ${data.opportunities.averageFit}`}
             />

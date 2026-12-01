@@ -19,9 +19,10 @@
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
     "db:push": "supabase db push",
-    "db:types": "supabase gen types typescript --local > packages/db/src/database.types.ts",
+    "db:types": "supabase gen types typescript --local > packages/db/src/database.generated.ts",
     "test:rls": "tsx scripts/rls-check.ts",
-    "db:demo": "tsx scripts/seed-demo.ts"
+    "db:demo": "tsx scripts/seed-demo.ts",
+    "test:cadence-auth": "tsx scripts/test-cadence-auth.ts"
   },
   "devDependencies": {
     "@types/ws": "^8.18.2",
@@ -29,7 +30,8 @@
     "tsup": "^8.3.5",
     "tsx": "^4.19.2",
     "typescript": "^5.6.3",
-    "vitest": "^2.1.4"
+    "vitest": "^2.1.4",
+    "ws": "^8.22.0"
   },
   "workspaces": [
     "apps/*",

@@ -6,6 +6,7 @@
  * Idempotent for the demo slug: exits if the org already exists. The demo user
  * can sign in with the printed credentials (email confirmation is pre-set).
  */
+import './websocket.js';
 import 'dotenv/config';
 import { createHash } from 'node:crypto';
 import {
@@ -78,15 +79,45 @@ async function main() {
   await db.from('org_members').insert({ org_id: org.id, user_id: userId, role: 'owner', status: 'active' });
 
   const { data: career, error: careerError } = await db
-    .from('career_profiles')
+    .schema('workos').from('career_profiles')
     .insert({
       org_id: org.id,
-      name: 'Demo Operator career',
+      name: 'Demo Operator',
       kind: 'personal',
       headline: 'Technical operations and customer success',
+      summary: 'Technical operations operator with support, onboarding, telemetry, and AI QA depth.',
+      email,
+      phone: '+234 000 000 0000',
+      pronouns: 'they/them',
       location: 'Remote — Nigeria (WAT)',
       timezone: 'Africa/Lagos',
       work_authorization: 'Nigeria',
+      availability: 'Immediate',
+      notice_period: '2 weeks',
+      salary_min: 45000,
+      salary_currency: 'USD',
+      remote_preference: 'remote',
+      links: {
+        linkedin: 'https://www.linkedin.com/in/demo',
+        github: 'https://github.com/demo',
+        portfolio: 'https://example.com/demo',
+      },
+      application_defaults: {
+        sponsorship: 'no',
+        relocation: 'no',
+        start_date: 'Immediately',
+        salary_expectation: 'USD 45,000+',
+        referral: 'Portfolio',
+        custom: 'Remote-first, EMEA/worldwide. Prefer support, success, or technical operations roles.',
+      },
+      publishing_context: {
+        audience: 'Support and operations leaders at small SaaS teams',
+        positioning: 'Operational depth beats generic positioning. Show the measured change.',
+        pillars: ['support ops', 'onboarding', 'proof', 'AI QA'],
+        platforms: ['linkedin', 'x'],
+        cadence: '3 posts per week',
+        guardrails: 'No hype, no invented metrics, no engagement bait.',
+      },
       owner_user_id: userId,
     })
     .select('*')
@@ -107,7 +138,7 @@ async function main() {
   ];
 
   const { data: factRows, error: factError } = await db
-    .from('context_facts')
+    .schema('workos').from('context_facts')
     .insert(
       factSeeds.map((fact) => ({
         org_id: org.id,
@@ -119,7 +150,7 @@ async function main() {
         verified: fact.verified,
         verified_by: fact.verified ? userId : null,
         created_by: userId,
-      })),
+      })) as never,
     )
     .select('id,kind,key,value,verified');
   if (factError) throw factError;
@@ -130,13 +161,13 @@ async function main() {
   const skillFacts = facts.filter((fact) => fact.kind === 'skill' && fact.verified);
 
   const { data: searchProfile, error: profileError } = await db
-    .from('search_profiles')
+    .schema('workos').from('search_profiles')
     .insert({
       org_id: org.id,
       career_profile_id: career.id,
       name: 'Remote ops — demo',
       description: 'Demo search profile. Edit anything in Search Studio.',
-      config: defaultSearchProfileConfig() as unknown as Json,
+      config: defaultSearchProfileConfig() as unknown as NonNullable<Json>,
       active: true,
       created_by: userId,
       last_run_at: new Date().toISOString(),
@@ -159,11 +190,11 @@ async function main() {
   };
 
   const { data: run, error: runError } = await db
-    .from('scrape_runs')
+    .schema('workos').from('scrape_runs')
     .insert({
       org_id: org.id,
       search_profile_id: searchProfile.id,
-      config_snapshot: defaultSearchProfileConfig() as unknown as Json,
+      config_snapshot: defaultSearchProfileConfig() as unknown as NonNullable<Json>,
       trigger: 'manual',
       status: 'completed',
       stats: runStats,
@@ -185,7 +216,7 @@ async function main() {
   ];
 
   const { data: opportunities, error: oppError } = await db
-    .from('opportunities')
+    .schema('workos').from('opportunities')
     .insert(
       opportunitySeeds.map((seed) => ({
         org_id: org.id,
@@ -222,13 +253,13 @@ async function main() {
           exclusionReasons: [],
         },
         date_posted: new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10),
-      })),
+      })) as never,
     )
     .select('*');
   if (oppError) throw oppError;
   const opps = opportunities ?? [];
 
-  await db.from('scrape_run_items').insert(
+  await db.schema('workos').from('scrape_run_items').insert(
     opps.map((opp) => ({
       org_id: org.id,
       run_id: run.id,
@@ -247,8 +278,17 @@ async function main() {
     evidence: null,
   }));
 
+  const contact = {
+    name: 'Demo Operator',
+    email,
+    phone: '+234 000 000 0000',
+    location: 'Remote — Nigeria (WAT)',
+    links: ['https://www.linkedin.com/in/demo', 'https://github.com/demo'],
+  };
+
   const resumeContent = artifactContentSchema.parse({
     title: 'Resume — Customer Success Manager',
+    contact,
     summary: 'Technical operations and customer success operator with hands-on support, onboarding, and telemetry experience.',
     sections: [
       {
@@ -270,6 +310,7 @@ async function main() {
 
   const coverContent = artifactContentSchema.parse({
     title: 'Cover letter — Implementation Manager',
+    contact,
     summary: 'Dear Hiring Manager,',
     sections: [
       {
@@ -291,7 +332,7 @@ async function main() {
   for (const item of artifactsToInsert) {
     const report = auditArtifactContent(item.content, factGrounding);
     const { data: artifact, error: artifactError } = await db
-      .from('artifacts')
+      .schema('workos').from('artifacts')
       .insert({
         org_id: org.id,
         career_profile_id: career.id,
@@ -299,7 +340,7 @@ async function main() {
         kind: item.content.title.toLowerCase().startsWith('cover') ? 'cover_letter' : 'resume',
         status: item.status,
         title: item.content.title,
-        content: item.content,
+        content: item.content as unknown as NonNullable<Json>,
         content_markdown: renderArtifactMarkdown(item.content),
         model: 'deterministic',
         prompt_version: 'artifact.resume.v1',
@@ -311,7 +352,7 @@ async function main() {
       .single();
     if (artifactError) throw artifactError;
 
-    await db.from('artifact_claims').insert(
+    await db.schema('workos').from('artifact_claims').insert(
       report.claims.map((claim) => ({
         org_id: org.id,
         artifact_id: artifact.id,
@@ -322,7 +363,7 @@ async function main() {
       })),
     );
 
-    await db.from('llm_runs').insert({
+    await db.schema('workos').from('llm_runs').insert({
       org_id: org.id,
       task: 'artifact.resume',
       provider: 'deterministic',
@@ -339,7 +380,7 @@ async function main() {
   }
 
   const { data: signals, error: signalError } = await db
-    .from('signals')
+    .schema('workos').from('signals')
     .insert([
       { org_id: org.id, career_profile_id: career.id, source: 'manual', title: 'Support teams are becoming AI QA teams', body: 'Support leaders keep describing the same shift: triage plus evaluation plus docs.', tags: ['support', 'ai'], status: 'new' },
       { org_id: org.id, career_profile_id: career.id, source: 'manual', title: 'Onboarding is a support problem', body: 'Most activation failures are support failures in disguise.', tags: ['onboarding'], status: 'new' },
@@ -356,7 +397,7 @@ async function main() {
   ];
 
   const { data: contentPieces } = await db
-    .from('content_pieces')
+    .schema('workos').from('content_pieces')
     .insert(
       contentSeeds.map((seed) => ({
         org_id: org.id,
@@ -378,20 +419,20 @@ async function main() {
         posted_at: seed.posted_at ?? null,
         approved_by: seed.status !== 'draft' ? userId : null,
         approved_at: seed.status !== 'draft' ? new Date().toISOString() : null,
-      })),
+      })) as never,
     )
     .select('*');
 
   const measured = contentPieces?.find((piece) => piece.status === 'measured');
   if (measured) {
-    await db.from('post_metrics').insert([
+    await db.schema('workos').from('post_metrics').insert([
       { org_id: org.id, content_piece_id: measured.id, metric: 'impressions', value: 4200 },
       { org_id: org.id, content_piece_id: measured.id, metric: 'saves', value: 38 },
       { org_id: org.id, content_piece_id: measured.id, metric: 'comments', value: 11 },
     ]);
   }
 
-  await db.from('usage_counters').insert({
+  await db.schema('workos').from('usage_counters').insert({
     org_id: org.id,
     period_start: currentPeriodStart(),
     scrapes: 6,
@@ -399,7 +440,7 @@ async function main() {
     tokens: 18_400,
   });
 
-  await db.from('audit_log').insert([
+  await db.schema('workos').from('audit_log').insert([
     { org_id: org.id, actor_id: userId, action: 'org.created', entity_type: 'organization', entity_id: org.id, after: { name: orgName, plan: 'pro' } },
     { org_id: org.id, actor_id: userId, action: 'scrape_run.queued', entity_type: 'scrape_run', entity_id: run.id, after: { trigger: 'manual' } },
     { org_id: org.id, actor_id: userId, action: 'artifact.generated', entity_type: 'artifact', entity_id: null, after: { demo: true } },

@@ -14,6 +14,7 @@ import { membersRouter } from './routes/members.js';
 import { dataRouter } from './routes/data.js';
 import { contentRouter } from './routes/content.js';
 import { insightsRouter } from './routes/insights.js';
+import { syncRouter } from './routes/sync.js';
 
 export function createApp() {
   const app = express();
@@ -46,6 +47,7 @@ export function createApp() {
   app.use('/v1', dataRouter);
   app.use('/v1', contentRouter);
   app.use('/v1', insightsRouter);
+  app.use('/v1', syncRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

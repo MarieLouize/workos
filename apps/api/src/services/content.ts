@@ -11,11 +11,35 @@ import {
   extractJsonObject,
   type ArtifactFact,
 } from '@workos/llm';
-import type { ContentPieceRow, ContextFactRow, Json, SignalRow } from '@workos/db';
+import type { CareerProfileRow, ContentPieceRow, ContextFactRow, Json, SignalRow } from '@workos/db';
 import { HttpError } from '../errors.js';
 import { serviceClient } from '../supabase.js';
 import { providerConfig } from './llm-config.js';
 import { enforceTokenBudget, enforceUsage, incrementUsage } from './usage.js';
+
+function objectRecord(value: Json | null | undefined): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    : [];
+}
+
+async function loadCareerProfile(orgId: string, careerProfileId: string): Promise<CareerProfileRow> {
+  const { data, error } = await serviceClient()
+    .schema('workos').from('career_profiles')
+    .select('*')
+    .eq('id', careerProfileId)
+    .eq('org_id', orgId)
+    .maybeSingle();
+  if (error) throw new HttpError(500, 'career_profile_lookup_failed', error.message);
+  if (!data) throw new HttpError(404, 'career_profile_not_found', 'Career profile not found');
+  return data;
+}
 
 function valueText(value: Json): string {
   if (typeof value === 'string') return value;
@@ -53,7 +77,7 @@ function rankFacts(rows: ContextFactRow[], topic: string): ArtifactFact[] {
 
 async function loadContent(orgId: string, contentId: string): Promise<ContentPieceRow> {
   const { data, error } = await serviceClient()
-    .from('content_pieces')
+    .schema('workos').from('content_pieces')
     .select('*')
     .eq('id', contentId)
     .eq('org_id', orgId)
@@ -65,7 +89,7 @@ async function loadContent(orgId: string, contentId: string): Promise<ContentPie
 
 async function loadSignal(orgId: string, signalId: string): Promise<SignalRow> {
   const { data, error } = await serviceClient()
-    .from('signals')
+    .schema('workos').from('signals')
     .select('*')
     .eq('id', signalId)
     .eq('org_id', orgId)
@@ -82,7 +106,7 @@ async function audit(input: {
   entityId: string;
   after?: unknown;
 }) {
-  await serviceClient().from('audit_log').insert({
+  await serviceClient().schema('workos').from('audit_log').insert({
     org_id: input.orgId,
     actor_id: input.userId,
     action: input.action,
@@ -111,7 +135,7 @@ export async function generateContent(input: GenerateContentInput): Promise<Cont
   let careerProfileId = input.careerProfileId;
   if (!careerProfileId) {
     const { data, error } = await serviceClient()
-      .from('career_profiles')
+      .schema('workos').from('career_profiles')
       .select('id')
       .eq('org_id', input.orgId)
       .order('created_at', { ascending: true })
@@ -122,8 +146,9 @@ export async function generateContent(input: GenerateContentInput): Promise<Cont
     careerProfileId = data.id;
   }
 
+  const careerProfile = await loadCareerProfile(input.orgId, careerProfileId);
   const { data: factRows, error: factsError } = await serviceClient()
-    .from('context_facts')
+    .schema('workos').from('context_facts')
     .select('*')
     .eq('org_id', input.orgId)
     .eq('career_profile_id', careerProfileId)
@@ -141,6 +166,20 @@ export async function generateContent(input: GenerateContentInput): Promise<Cont
     .map((fact) => valueText(fact.value))
     .slice(0, 5);
 
+  const publishing = objectRecord(careerProfile.publishing_context);
+  const brand = {
+    audience: typeof publishing.audience === 'string' ? publishing.audience : undefined,
+    positioning:
+      (typeof publishing.positioning === 'string' ? publishing.positioning : undefined) ??
+      careerProfile.summary ??
+      careerProfile.headline ??
+      undefined,
+    pillars: stringList(publishing.pillars),
+    platforms: stringList(publishing.platforms),
+    cadence: typeof publishing.cadence === 'string' ? publishing.cadence : undefined,
+    guardrails: typeof publishing.guardrails === 'string' ? publishing.guardrails : undefined,
+  };
+
   const prompt = buildContentPrompt({
     topic: input.topic,
     platform: input.platform,
@@ -150,6 +189,7 @@ export async function generateContent(input: GenerateContentInput): Promise<Cont
       : null,
     facts,
     voiceSamples,
+    brand,
   });
 
   const config = providerConfig();
@@ -215,7 +255,7 @@ export async function generateContent(input: GenerateContentInput): Promise<Cont
   }
 
   const { data: piece, error: insertError } = await serviceClient()
-    .from('content_pieces')
+    .schema('workos').from('content_pieces')
     .insert({
       org_id: input.orgId,
       career_profile_id: careerProfileId,
@@ -224,11 +264,11 @@ export async function generateContent(input: GenerateContentInput): Promise<Cont
       platform: input.platform as ContentPieceRow['platform'],
       body: draft.body,
       status: 'draft',
-      expected_outcome: {
+      expected_outcome: ({
         angle: draft.angle,
         metric: draft.expectedOutcome.metric,
         target: draft.expectedOutcome.target,
-      } as unknown as Json,
+      }) as NonNullable<Json>,
       decision_note: draft.angle,
       angle: draft.angle,
       fact_ids: draft.factIds,
@@ -241,7 +281,7 @@ export async function generateContent(input: GenerateContentInput): Promise<Cont
 
   if (insertError) throw new HttpError(500, 'content_create_failed', insertError.message);
 
-  await serviceClient().from('llm_runs').insert({
+  await serviceClient().schema('workos').from('llm_runs').insert({
     org_id: input.orgId,
     task: prompt.task,
     provider: usedProvider,
@@ -260,7 +300,7 @@ export async function generateContent(input: GenerateContentInput): Promise<Cont
       factIds: draft.factIds,
       signalId: signal?.id ?? null,
       fallback: llmStatus !== 'succeeded',
-    } as unknown as Json,
+    } as unknown as NonNullable<Json>,
     created_by: input.userId,
   });
 
@@ -271,7 +311,7 @@ export async function generateContent(input: GenerateContentInput): Promise<Cont
 
   if (signal) {
     await serviceClient()
-      .from('signals')
+      .schema('workos').from('signals')
       .update({ status: 'used' })
       .eq('id', signal.id)
       .eq('org_id', input.orgId);
@@ -305,7 +345,7 @@ export async function approveContent(input: {
   }
 
   const { data, error } = await serviceClient()
-    .from('content_pieces')
+    .schema('workos').from('content_pieces')
     .update({
       status: 'approved',
       approved_by: input.userId,
@@ -356,7 +396,7 @@ export async function updateContent(input: {
   if (Object.keys(patch).length === 0) return piece;
 
   const { data, error } = await serviceClient()
-    .from('content_pieces')
+    .schema('workos').from('content_pieces')
     .update(patch as never)
     .eq('id', piece.id)
     .eq('org_id', input.orgId)
@@ -380,7 +420,7 @@ export async function markContentPosted(input: {
   }
 
   const { data, error } = await serviceClient()
-    .from('content_pieces')
+    .schema('workos').from('content_pieces')
     .update({
       status: 'posted',
       posted_url: input.url,
@@ -436,11 +476,11 @@ export async function captureContentMetrics(input: {
 
   if (rows.length === 0) throw new HttpError(400, 'no_metrics', 'Provide at least one metric');
 
-  const { error } = await serviceClient().from('post_metrics').insert(rows);
+  const { error } = await serviceClient().schema('workos').from('post_metrics').insert(rows);
   if (error) throw new HttpError(500, 'metrics_insert_failed', error.message);
 
   const { data, error: updateError } = await serviceClient()
-    .from('content_pieces')
+    .schema('workos').from('content_pieces')
     .update({ status: 'measured' })
     .eq('id', piece.id)
     .eq('org_id', input.orgId)

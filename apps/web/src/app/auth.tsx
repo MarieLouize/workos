@@ -23,7 +23,7 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-const ACTIVE_ORG_KEY = 'workos.activeOrg';
+const ACTIVE_ORG_KEY = 'workos.activeOrg.v2';
 
 async function loadOrgs(userId: string): Promise<OrgSummary[]> {
   if (!supabase) return [];
@@ -60,7 +60,12 @@ async function loadOrgs(userId: string): Promise<OrgSummary[]> {
       role: membership.role,
     });
   }
-  return result.sort((a, b) => a.name.localeCompare(b.name));
+  return result.sort((a, b) => {
+    const aPersonal = a.slug.startsWith('personal-');
+    const bPersonal = b.slug.startsWith('personal-');
+    if (aPersonal !== bPersonal) return aPersonal ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

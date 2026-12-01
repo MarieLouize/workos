@@ -20,7 +20,7 @@ export async function loadScoringProfile(
   careerProfileId: string,
 ): Promise<ScoringProfile> {
   const { data, error } = await db()
-    .from('context_facts')
+    .schema('workos').from('context_facts')
     .select('kind,key,value')
     .eq('org_id', orgId)
     .eq('career_profile_id', careerProfileId);

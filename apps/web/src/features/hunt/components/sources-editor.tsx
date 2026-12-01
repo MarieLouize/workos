@@ -1,122 +1,43 @@
-import { Plus, Trash2 } from 'lucide-react';
-import type { SourceConfig } from '@workos/core';
-import { Button } from '@/components/ui/button';
+import { Database } from 'lucide-react';
+import { SOURCE_CATALOG } from '@workos/core';
 import { Card } from '@/components/ui/card';
-import { FormField } from '@/components/ui/form-field';
-import { Select } from '@/components/ui/select';
-import { Input } from '@/components/ui/input';
-import { KeywordChips, ToggleRow } from './keyword-chips';
-import { SOURCE_TYPES, defaultSource } from '../config-utils';
+import { Badge } from '@/components/ui/badge';
+import { InlineAlert } from '@/components/ui/inline-alert';
 
-export function SourcesEditor({
-  sources,
-  onChange,
-}: {
-  sources: SourceConfig[];
-  onChange: (next: SourceConfig[]) => void;
-}) {
-  const update = (index: number, patch: Partial<SourceConfig>) => {
-    onChange(sources.map((source, current) => (current === index ? { ...source, ...patch } : source)));
-  };
-
-  const add = () => {
-    const used = new Set(sources.map((source) => source.type));
-    const nextType = SOURCE_TYPES.find((type) => !used.has(type)) ?? 'greenhouse';
-    onChange([...sources, defaultSource(nextType)]);
-  };
-
+export function SourcesEditor() {
   return (
     <div className="space-y-3">
-      {sources.length === 0 ? (
-        <Card className="border-dashed p-4 text-sm text-muted">
-          No sources configured. Add one to choose where future scrape runs look.
-        </Card>
-      ) : null}
+      <InlineAlert tone="info" title="Managed by the backend">
+        Sources and company boards are configured on the server. They apply to every search profile; users
+        cannot add, remove, or edit them here.
+      </InlineAlert>
 
-      {sources.map((source, index) => (
-        <Card key={`${source.type}-${index}`} className="p-4">
-          <div className="flex items-end gap-2">
-            <FormField label="Source type" htmlFor={`source-type-${index}`} className="flex-1">
-              <Select
-                id={`source-type-${index}`}
-                value={source.type}
-                onChange={(event) =>
-                  update(index, { type: event.target.value, companies: [], config: {} })
-                }
-              >
-                {SOURCE_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {type}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-label={`Remove ${source.type} source`}
-              onClick={() => onChange(sources.filter((_, current) => current !== index))}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
+      {SOURCE_CATALOG.map((source) => (
+        <Card key={source.type} className="p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex items-start gap-2">
+              <Database className="mt-0.5 h-4 w-4 text-accent" aria-hidden />
+              <div>
+                <div className="text-sm font-semibold">{source.label}</div>
+                <div className="text-xs text-muted">{source.description}</div>
+              </div>
+            </div>
+            <Badge tone={source.enabled ? 'success' : 'neutral'}>
+              {source.enabled ? 'enabled' : 'available, not enabled'}
+            </Badge>
           </div>
 
-          <div className="mt-3">
-            <ToggleRow
-              id={`source-enabled-${index}`}
-              label="Enabled"
-              checked={source.enabled}
-              onChange={(checked) => update(index, { enabled: checked })}
-            />
-          </div>
-
-          {source.type === 'hackernews' ? (
-            <div className="mt-3">
-              <FormField
-                label="Thread ID (optional)"
-                htmlFor={`source-thread-${index}`}
-                hint="Leave blank to use the latest 'Ask HN: Who is hiring' thread."
-              >
-                <Input
-                  id={`source-thread-${index}`}
-                  value={typeof source.config.threadId === 'string' ? source.config.threadId : ''}
-                  onChange={(event) =>
-                    update(index, {
-                      config: { ...source.config, threadId: event.target.value || undefined },
-                    })
-                  }
-                  placeholder="e.g. 41234567"
-                />
-              </FormField>
+          {source.companies && source.companies.length > 0 ? (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {source.companies.map((company) => (
+                <span key={company} className="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] text-muted">
+                  {company}
+                </span>
+              ))}
             </div>
-          ) : (
-            <div className="mt-3">
-              <FormField
-                label={source.type === 'rss' ? 'Feed URLs' : 'Companies / boards'}
-                htmlFor={`source-companies-${index}`}
-                hint={
-                  source.type === 'rss'
-                    ? 'RSS or Atom feed URLs. Private networks are blocked.'
-                    : 'ATS board slugs, one per chip.'
-                }
-              >
-                <KeywordChips
-                  id={`source-companies-${index}`}
-                  values={source.companies}
-                  onChange={(companies) => update(index, { companies })}
-                  placeholder={source.type === 'rss' ? 'https://example.com/jobs.xml' : 'e.g. gitlab, vercel'}
-                />
-              </FormField>
-            </div>
-          )}
+          ) : null}
         </Card>
       ))}
-
-      <Button type="button" variant="secondary" size="sm" onClick={add}>
-        <Plus className="h-3.5 w-3.5" aria-hidden />
-        Add source
-      </Button>
     </div>
   );
 }

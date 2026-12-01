@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, LockKeyhole, Mail, Sparkles } from 'lucide-react';
+import { LockKeyhole, Mail, Sparkles } from 'lucide-react';
 import { useAuth } from '@/app/auth';
 import { supabase, supabaseConfigured } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -46,23 +46,14 @@ export function LoginPage() {
     else setMessage('Check your inbox for a sign-in link.');
   };
 
-  const passwordAuth = async (intent: 'signin' | 'signup') => {
+  const passwordAuth = async () => {
     if (!supabase) return;
     setBusy(true);
     setError(null);
     setMessage(null);
-    const result =
-      intent === 'signin'
-        ? await supabase.auth.signInWithPassword({ email, password })
-        : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: redirectTo } });
+    const result = await supabase.auth.signInWithPassword({ email, password });
     setBusy(false);
-    if (result.error) {
-      setError(result.error.message);
-      return;
-    }
-    if (intent === 'signup' && !result.data.session) {
-      setMessage('Account created. Check your email to confirm, then sign in.');
-    }
+    if (result.error) setError(result.error.message);
   };
 
   const google = async () => {
@@ -179,7 +170,7 @@ export function LoginPage() {
               className="mt-4 space-y-3"
               onSubmit={(event) => {
                 event.preventDefault();
-                void passwordAuth('signin');
+                void passwordAuth();
               }}
             >
               <FormField label="Email" htmlFor="email-password" required>
@@ -209,16 +200,9 @@ export function LoginPage() {
                 <LockKeyhole className="h-4 w-4" aria-hidden />
                 Sign in
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                className="w-full"
-                disabled={busy || !supabaseConfigured}
-                onClick={() => void passwordAuth('signup')}
-              >
-                Create an account
-                <ArrowRight className="h-4 w-4" aria-hidden />
-              </Button>
+              <p className="text-center text-xs text-muted">
+                Access is invite-only. Ask the owner to create your account.
+              </p>
             </form>
           )}
 

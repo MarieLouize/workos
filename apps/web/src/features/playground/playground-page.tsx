@@ -60,7 +60,7 @@ export function PlaygroundPage() {
     queryKey: ['search-profiles', org.id],
     queryFn: async () => {
       const { data, error } = await getSupabase()
-        .from('search_profiles')
+        .schema('workos').from('search_profiles')
         .select('*')
         .eq('org_id', org.id)
         .order('created_at', { ascending: true });

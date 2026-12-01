@@ -5,6 +5,7 @@ import { ArrowLeft, Briefcase, FileText, Sparkles } from 'lucide-react';
 import { ARTIFACT_KINDS, type ArtifactKind } from '@workos/core';
 import type { ArtifactRow } from '@workos/db';
 import { useCurrentOrg } from '@/app/use-current-org';
+import { useActiveCareerProfile } from '@/app/career-profile';
 import { getSupabase } from '@/lib/supabase/client';
 import { apiFetch } from '@/lib/api/client';
 import { PageContainer } from '@/app/app-shell';
@@ -27,6 +28,7 @@ const KINDS: Array<{ value: ArtifactKind; label: string; hint: string }> = [
 
 export function StudioNewPage() {
   const org = useCurrentOrg();
+  const { profile } = useActiveCareerProfile(org.id);
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [opportunityId, setOpportunityId] = useState(params.get('opportunity') ?? '');
@@ -39,12 +41,14 @@ export function StudioNewPage() {
   const [error, setError] = useState<string | null>(null);
 
   const opportunitiesQuery = useQuery({
-    queryKey: ['studio-opportunities', org.id],
+    queryKey: ['studio-opportunities', org.id, profile?.id],
+    enabled: Boolean(profile),
     queryFn: async () => {
       const { data, error: queryError } = await getSupabase()
-        .from('opportunities')
+        .schema('workos').from('opportunities')
         .select('*')
         .eq('org_id', org.id)
+        .eq('career_profile_id', profile!.id)
         .in('status', ['new', 'shortlisted', 'applied'])
         .order('fit_score', { ascending: false })
         .limit(300);
@@ -54,12 +58,14 @@ export function StudioNewPage() {
   });
 
   const factsQuery = useQuery({
-    queryKey: ['context-facts', org.id],
+    queryKey: ['context-facts', org.id, profile?.id],
+    enabled: Boolean(profile),
     queryFn: async () => {
       const { data, error: queryError } = await getSupabase()
-        .from('context_facts')
+        .schema('workos').from('context_facts')
         .select('career_profile_id,verified')
         .eq('org_id', org.id)
+        .eq('career_profile_id', profile!.id)
         .limit(500);
       if (queryError) throw queryError;
       return data ?? [];

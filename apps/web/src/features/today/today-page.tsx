@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Briefcase, CheckCircle2, Circle, FileText, Layers, Sparkles } from 'lucide-react';
 import { useCurrentOrg } from '@/app/use-current-org';
 import { useAuth } from '@/app/auth';
+import { useActiveCareerProfile } from '@/app/career-profile';
 import { getSupabase } from '@/lib/supabase/client';
 import { PageContainer } from '@/app/app-shell';
 import { PageHeader } from '@/components/ui/page-header';
@@ -23,16 +24,19 @@ interface Counts {
 export function TodayPage() {
   const org = useCurrentOrg();
   const { user } = useAuth();
+  const { profile } = useActiveCareerProfile(org.id);
 
   const countsQuery = useQuery({
-    queryKey: ['today-counts', org.id],
+    queryKey: ['today-counts', org.id, profile?.id],
+    enabled: Boolean(profile),
     queryFn: async (): Promise<Counts> => {
+      if (!profile) return { profiles: 0, facts: 0, opportunities: 0, artifacts: 0 };
       const supabase = getSupabase();
       const [profiles, facts, opportunities, artifacts] = await Promise.all([
-        supabase.from('search_profiles').select('*', { count: 'exact', head: true }).eq('org_id', org.id),
-        supabase.from('context_facts').select('*', { count: 'exact', head: true }).eq('org_id', org.id),
-        supabase.from('opportunities').select('*', { count: 'exact', head: true }).eq('org_id', org.id).eq('status', 'new'),
-        supabase.from('artifacts').select('*', { count: 'exact', head: true }).eq('org_id', org.id),
+        supabase.schema('workos').from('search_profiles').select('*', { count: 'exact', head: true }).eq('org_id', org.id).eq('career_profile_id', profile.id),
+        supabase.schema('workos').from('context_facts').select('*', { count: 'exact', head: true }).eq('org_id', org.id).eq('career_profile_id', profile.id),
+        supabase.schema('workos').from('opportunities').select('*', { count: 'exact', head: true }).eq('org_id', org.id).eq('career_profile_id', profile.id).eq('status', 'new'),
+        supabase.schema('workos').from('artifacts').select('*', { count: 'exact', head: true }).eq('org_id', org.id).eq('career_profile_id', profile.id),
       ]);
       const error = profiles.error ?? facts.error ?? opportunities.error ?? artifacts.error;
       if (error) throw error;
@@ -66,7 +70,7 @@ export function TodayPage() {
       done: counts ? counts.facts > 0 : false,
       title: 'Add evidence to your context',
       body: 'Skills, metrics, and constraints become the grounding store for artifacts.',
-      to: `/${org.slug}/settings/context`,
+      to: `/${org.slug}/context`,
       cta: 'Add context',
     },
     {
@@ -89,7 +93,7 @@ export function TodayPage() {
     <PageContainer>
       <PageHeader
         title="Today"
-        description={`Your operating surface for ${org.name}. One queue for hunting and publishing.`}
+        description={`Your operating surface for ${org.name}${profile ? ` · ${profile.name}` : ''}. One queue for hunting and publishing.`}
         meta={<Badge tone="info">{org.role}</Badge>}
         actions={
           <Button asChild variant="primary">

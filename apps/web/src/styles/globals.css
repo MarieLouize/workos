@@ -18,6 +18,17 @@
   ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button, input, textarea, select { font: inherit; }
+
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  select:-webkit-autofill {
+    -webkit-box-shadow: 0 0 0 1000px var(--surface-2) inset;
+    -webkit-text-fill-color: var(--fg);
+    caret-color: var(--fg);
+    transition: background-color 9999s ease-in-out 0s;
+  }
 }
 
 @layer utilities {

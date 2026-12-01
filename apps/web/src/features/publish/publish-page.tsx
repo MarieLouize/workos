@@ -15,6 +15,7 @@ import {
 import type { ContentPieceRow, Json, PostMetricRow, SignalRow } from '@workos/db';
 import { contentPreview, type ContentMetric } from '@workos/core';
 import { useCurrentOrg } from '@/app/use-current-org';
+import { useActiveCareerProfile } from '@/app/career-profile';
 import { useAuth } from '@/app/auth';
 import { getSupabase } from '@/lib/supabase/client';
 import { apiFetch } from '@/lib/api/client';
@@ -302,6 +303,7 @@ function ContentDetail({
 
 export function PublishPage() {
   const org = useCurrentOrg();
+  const { profile, loading: profileLoading } = useActiveCareerProfile(org.id);
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<'queue' | 'signals' | 'calendar'>('queue');
@@ -318,12 +320,14 @@ export function PublishPage() {
   const [signalBusy, setSignalBusy] = useState(false);
 
   const contentQuery = useQuery({
-    queryKey: ['content', org.id],
+    queryKey: ['content', org.id, profile?.id],
+    enabled: Boolean(profile),
     queryFn: async () => {
       const { data, error: queryError } = await getSupabase()
-        .from('content_pieces')
+        .schema('workos').from('content_pieces')
         .select('*')
         .eq('org_id', org.id)
+        .eq('career_profile_id', profile!.id)
         .order('created_at', { ascending: false })
         .limit(200);
       if (queryError) throw queryError;
@@ -332,12 +336,14 @@ export function PublishPage() {
   });
 
   const signalsQuery = useQuery({
-    queryKey: ['signals', org.id],
+    queryKey: ['signals', org.id, profile?.id],
+    enabled: Boolean(profile),
     queryFn: async () => {
       const { data, error: queryError } = await getSupabase()
-        .from('signals')
+        .schema('workos').from('signals')
         .select('*')
         .eq('org_id', org.id)
+        .eq('career_profile_id', profile!.id)
         .order('captured_at', { ascending: false })
         .limit(100);
       if (queryError) throw queryError;
@@ -349,7 +355,7 @@ export function PublishPage() {
     queryKey: ['post-metrics', org.id],
     queryFn: async () => {
       const { data, error: queryError } = await getSupabase()
-        .from('post_metrics')
+        .schema('workos').from('post_metrics')
         .select('*')
         .eq('org_id', org.id)
         .order('captured_at', { ascending: false })
@@ -360,32 +366,20 @@ export function PublishPage() {
   });
 
   const factsQuery = useQuery({
-    queryKey: ['publish-facts', org.id],
+    queryKey: ['publish-facts', org.id, profile?.id],
+    enabled: Boolean(profile),
     queryFn: async () => {
       const { data, error: queryError } = await getSupabase()
-        .from('context_facts')
+        .schema('workos').from('context_facts')
         .select('id,key,verified')
         .eq('org_id', org.id)
+        .eq('career_profile_id', profile!.id)
         .limit(300);
       if (queryError) throw queryError;
       return data ?? [];
     },
   });
 
-  const profileQuery = useQuery({
-    queryKey: ['publish-profile', org.id],
-    queryFn: async () => {
-      const { data, error: queryError } = await getSupabase()
-        .from('career_profiles')
-        .select('id')
-        .eq('org_id', org.id)
-        .order('created_at', { ascending: true })
-        .limit(1)
-        .maybeSingle();
-      if (queryError) throw queryError;
-      return data;
-    },
-  });
 
   const latestMetrics = useMemo(() => {
     const map = new Map<string, Record<string, number>>();
@@ -420,6 +414,7 @@ export function PublishPage() {
             platform,
             format,
             ...(signalId ? { signalId } : {}),
+            ...(profile ? { careerProfileId: profile.id } : {}),
           }),
         },
         org.id,
@@ -435,13 +430,13 @@ export function PublishPage() {
   };
 
   const addSignal = async () => {
-    if (!profileQuery.data?.id || !user) return;
+    if (!profile?.id || !user) return;
     setSignalBusy(true);
     setError(null);
     try {
-      const { error: insertError } = await getSupabase().from('signals').insert({
+      const { error: insertError } = await getSupabase().schema('workos').from('signals').insert({
         org_id: org.id,
-        career_profile_id: profileQuery.data.id,
+        career_profile_id: profile.id,
         source: 'manual',
         title: signalTitle.trim(),
         url: signalUrl.trim() || null,
@@ -555,7 +550,7 @@ export function PublishPage() {
                 className="self-end"
                 onClick={() => void draft()}
                 loading={drafting}
-                disabled={!topic.trim()}
+                disabled={!topic.trim() || profileLoading || !profile}
               >
                 <Sparkles className="h-4 w-4" aria-hidden />
                 Draft
@@ -627,9 +622,9 @@ export function PublishPage() {
           <Card className="p-4">
             <h2 className="text-sm font-semibold">Capture a signal</h2>
             <p className="mt-1 text-xs text-muted">Manual signals now; adapters can feed this later.</p>
-            {!profileQuery.data ? (
+            {!profile ? (
               <InlineAlert tone="warning" title="No career profile" className="mt-3">
-                Create a workspace career profile before capturing signals.
+                Create a career profile before capturing signals.
               </InlineAlert>
             ) : null}
             <div className="mt-3 space-y-3">
@@ -642,7 +637,7 @@ export function PublishPage() {
               <FormField label="Context" htmlFor="signal-body">
                 <Textarea id="signal-body" value={signalBody} onChange={(event) => setSignalBody(event.target.value)} rows={5} />
               </FormField>
-              <Button variant="secondary" onClick={() => void addSignal()} loading={signalBusy} disabled={!signalTitle.trim() || !profileQuery.data}>
+              <Button variant="secondary" onClick={() => void addSignal()} loading={signalBusy} disabled={!signalTitle.trim() || !profile}>
                 <Plus className="h-4 w-4" aria-hidden />
                 Add signal
               </Button>

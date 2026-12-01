@@ -19,6 +19,9 @@ import {
   contentPreview,
   targetMet,
   defaultSearchProfileConfig as defaults,
+  SEARCH_PROFILE_TEMPLATES,
+  searchProfileTemplateConfig,
+  searchProfileTemplateForTitles,
   type SearchProfileConfig,
 } from '../index.js';
 
@@ -27,6 +30,70 @@ describe('search profile config', () => {
     const config = defaultSearchProfileConfig();
     expect(config.directions.length).toBeGreaterThan(0);
     expect(config.scoring.title + config.scoring.skills + config.scoring.seniority + config.scoring.geo + config.scoring.salary + config.scoring.recency).toBe(100);
+  });
+
+  it('ships valid focused templates', () => {
+    expect(SEARCH_PROFILE_TEMPLATES.map((template) => template.key)).toEqual([
+      'software_engineering',
+      'technical_support',
+      'web_app_development',
+      'data_ai',
+      'cloud_infrastructure',
+      'security',
+    ]);
+
+    for (const template of SEARCH_PROFILE_TEMPLATES) {
+      const config = searchProfileTemplateConfig(template.key);
+      expect(config.directions.length).toBeGreaterThan(0);
+      expect(
+        config.scoring.title +
+          config.scoring.skills +
+          config.scoring.seniority +
+          config.scoring.geo +
+          config.scoring.salary +
+          config.scoring.recency,
+      ).toBe(100);
+    }
+  });
+
+  it('applies per-job-title seniority', () => {
+    const base = searchProfileTemplateConfig('software_engineering');
+    const backend = base.directions.find((direction) => direction.key === 'backend_engineering')!;
+    const config: SearchProfileConfig = {
+      ...base,
+      directions: [
+        {
+          ...backend,
+          titleKeywords: ['backend engineer'],
+          jobTitles: [{ keyword: 'backend engineer', seniority: ['mid', 'senior'] }],
+        },
+      ],
+    };
+
+    const junior = classifyJob({
+      config,
+      title: 'Junior Backend Engineer',
+      body: 'Build microservices and APIs.',
+    });
+    expect(junior.direction).toBe('backend_engineering');
+    expect(junior.seniority.included).toBe(false);
+    expect(junior.seniority.reason).toContain('not allowed for job title');
+
+    const mid = classifyJob({
+      config,
+      title: 'Senior Backend Engineer',
+      body: 'Build microservices and APIs.',
+    });
+    expect(mid.seniority.included).toBe(true);
+  });
+
+  it('selects a template from target titles', () => {
+    expect(searchProfileTemplateForTitles(['Support Engineer'])).toBe('technical_support');
+    expect(searchProfileTemplateForTitles(['Frontend Engineer'])).toBe('web_app_development');
+    expect(searchProfileTemplateForTitles(['Backend Engineer'])).toBe('software_engineering');
+    expect(searchProfileTemplateForTitles(['Data Engineer'])).toBe('data_ai');
+    expect(searchProfileTemplateForTitles(['DevOps Engineer'])).toBe('cloud_infrastructure');
+    expect(searchProfileTemplateForTitles(['Application Security Engineer'])).toBe('security');
   });
 
   it('rejects weights that do not total 100', () => {

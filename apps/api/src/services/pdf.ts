@@ -16,6 +16,20 @@ export function renderArtifactPdf(content: ArtifactContent): Promise<Buffer> {
     doc.on('error', reject);
 
     doc.font('Helvetica-Bold').fontSize(18).text(content.title);
+    if (content.contact) {
+      const contactLine = [
+        content.contact.name,
+        content.contact.email,
+        content.contact.phone,
+        content.contact.location,
+        ...(content.contact.links ?? []),
+      ].filter(Boolean).join(' · ');
+      if (contactLine) {
+        doc.moveDown(0.3);
+        doc.font('Helvetica').fontSize(9.5).fillColor('#444444').text(contactLine, { lineGap: 1 });
+        doc.fillColor('#000000');
+      }
+    }
     if (content.summary) {
       doc.moveDown(0.5);
       doc.font('Helvetica').fontSize(11).text(content.summary, { lineGap: 2 });

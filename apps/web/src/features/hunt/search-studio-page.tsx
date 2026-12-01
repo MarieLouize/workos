@@ -77,7 +77,7 @@ function StudioEditor({ profile, org }: { profile: SearchProfileRow; org: OrgSum
   const toggleActive = useMutation({
     mutationFn: async () => {
       const { error: updateError } = await getSupabase()
-        .from('search_profiles')
+        .schema('workos').from('search_profiles')
         .update({ active: !profile.active })
         .eq('id', profile.id)
         .eq('org_id', org.id);
@@ -115,11 +115,11 @@ function StudioEditor({ profile, org }: { profile: SearchProfileRow; org: OrgSum
     setSuccess(null);
     try {
       const { error: updateError } = await getSupabase()
-        .from('search_profiles')
+        .schema('workos').from('search_profiles')
         .update({
           name: name.trim(),
           description: description.trim() || null,
-          config: validation.data as unknown as Json,
+          config: validation.data as unknown as NonNullable<Json>,
         })
         .eq('id', profile.id)
         .eq('org_id', org.id);
@@ -333,7 +333,7 @@ export function SearchStudioPage() {
     enabled: Boolean(profileId),
     queryFn: async () => {
       const { data, error } = await getSupabase()
-        .from('search_profiles')
+        .schema('workos').from('search_profiles')
         .select('*')
         .eq('id', profileId!)
         .eq('org_id', org.id)

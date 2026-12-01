@@ -70,7 +70,7 @@ async function tick(): Promise<boolean> {
 
   try {
     await handle(job);
-    await db().rpc('finish_job', { p_id: job.id, p_status: 'completed', p_error: null });
+    await db().rpc('finish_job', { p_id: job.id, p_status: 'completed', p_error: undefined });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const shouldRetry = job.attempts < job.max_attempts;
@@ -78,7 +78,7 @@ async function tick(): Promise<boolean> {
 
     if (shouldRetry) {
       await db()
-        .from('jobs')
+        .schema('workos').from('jobs')
         .update({
           status: 'queued',
           run_after: new Date(Date.now() + Math.min(60_000, 2 ** job.attempts * 1000)).toISOString(),

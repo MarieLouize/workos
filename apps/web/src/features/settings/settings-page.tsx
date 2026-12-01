@@ -11,11 +11,15 @@ import {
 import { planLimits } from '@workos/core';
 import { useCurrentOrg } from '@/app/use-current-org';
 import { useAuth } from '@/app/auth';
+import { useActiveCareerProfile } from '@/app/career-profile';
 import { PageContainer } from '@/app/app-shell';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { InlineAlert } from '@/components/ui/inline-alert';
 import { cn } from '@/lib/cn';
 import { MembersTab } from './members-tab';
 import { TeamsTab } from './teams-tab';
@@ -35,8 +39,35 @@ const TABS = [
 type TabKey = (typeof TABS)[number]['key'];
 
 function OrganizationTab({ org }: { org: ReturnType<typeof useCurrentOrg> }) {
-  const { refreshOrgs } = useAuth();
+  const { refreshOrgs, user } = useAuth();
+  const { profiles, profile, setActive, refetch } = useActiveCareerProfile(org.id);
+  const [newName, setNewName] = useState('');
+  const [newKind, setNewKind] = useState<'personal' | 'brand' | 'client'>('personal');
+  const [creating, setCreating] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const limits = planLimits(org.plan);
+
+  const createProfile = async () => {
+    if (!newName.trim() || !user) return;
+    setCreating(true);
+    setProfileError(null);
+    try {
+      const { getSupabase } = await import('@/lib/supabase/client');
+      const { data, error } = await getSupabase()
+        .schema('workos').from('career_profiles')
+        .insert({ org_id: org.id, name: newName.trim(), kind: newKind, owner_user_id: user.id })
+        .select('*')
+        .single();
+      if (error) throw error;
+      setNewName('');
+      setActive(data);
+      await refetch();
+    } catch (createError) {
+      setProfileError(createError instanceof Error ? createError.message : 'Could not create profile');
+    } finally {
+      setCreating(false);
+    }
+  };
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
@@ -72,6 +103,45 @@ function OrganizationTab({ org }: { org: ReturnType<typeof useCurrentOrg> }) {
 
       <div className="space-y-4">
         <Card className="p-5">
+          <h2 className="text-sm font-semibold">Career profiles</h2>
+          <p className="mt-1 text-xs text-muted">
+            Each profile has its own evidence, search profiles, artifacts, and publishing context.
+          </p>
+          {profileError ? <InlineAlert tone="danger" title="Could not create profile" className="mt-3">{profileError}</InlineAlert> : null}
+          <div className="mt-3 space-y-1.5">
+            {profiles.map((candidate) => (
+              <div key={candidate.id} className="flex items-center justify-between gap-2 rounded-card border border-border p-2.5">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-sm font-medium">{candidate.name}</span>
+                    {candidate.id === profile?.id ? <Badge tone="success">active</Badge> : null}
+                  </div>
+                  <div className="text-[11px] capitalize text-muted">{candidate.kind}</div>
+                </div>
+                {candidate.id !== profile?.id ? (
+                  <Button variant="ghost" size="sm" onClick={() => setActive(candidate)}>Use</Button>
+                ) : (
+                  <Button asChild variant="ghost" size="sm">
+                    <Link to={`/${org.slug}/context`}>Edit</Link>
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_120px_auto]">
+            <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="New profile name" aria-label="New profile name" />
+            <Select value={newKind} onChange={(e) => setNewKind(e.target.value as typeof newKind)} aria-label="New profile type">
+              <option value="personal">Personal</option>
+              <option value="brand">Brand</option>
+              <option value="client">Client</option>
+            </Select>
+            <Button variant="secondary" onClick={() => void createProfile()} loading={creating} disabled={!newName.trim()}>
+              Add profile
+            </Button>
+          </div>
+        </Card>
+
+        <Card className="p-5">
           <div className="flex items-center gap-2">
             <Database className="h-4 w-4 text-accent" aria-hidden />
             <h2 className="text-sm font-semibold">Context</h2>
@@ -80,7 +150,7 @@ function OrganizationTab({ org }: { org: ReturnType<typeof useCurrentOrg> }) {
             Skills, constraints, metrics, and voice samples used to ground artifacts.
           </p>
           <Button asChild variant="secondary" size="sm" className="mt-3">
-            <Link to={`/${org.slug}/settings/context`}>Manage context facts</Link>
+            <Link to={`/${org.slug}/context`}>Manage context facts</Link>
           </Button>
         </Card>
 

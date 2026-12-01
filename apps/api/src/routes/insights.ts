@@ -28,30 +28,30 @@ insightsRouter.get(
 
     const [runsRes, opportunitiesRes, artifactsRes, claimsRes, llmRes, contentRes, metricsRes] =
       await Promise.all([
-        serviceClient().from('scrape_runs').select('status,created_at,stats').eq('org_id', orgId).limit(2000),
+        serviceClient().schema('workos').from('scrape_runs').select('status,created_at,stats').eq('org_id', orgId).limit(2000),
         serviceClient()
-          .from('opportunities')
+          .schema('workos').from('opportunities')
           .select('id,status,direction,fit_score')
           .eq('org_id', orgId)
           .limit(5000),
         serviceClient()
-          .from('artifacts')
+          .schema('workos').from('artifacts')
           .select('id,status,opportunity_id')
           .eq('org_id', orgId)
           .limit(5000),
-        serviceClient().from('artifact_claims').select('support').eq('org_id', orgId).limit(10000),
+        serviceClient().schema('workos').from('artifact_claims').select('support').eq('org_id', orgId).limit(10000),
         serviceClient()
-          .from('llm_runs')
+          .schema('workos').from('llm_runs')
           .select('tokens:input_tokens,output_tokens,cost_usd,status,provider,task')
           .eq('org_id', orgId)
           .limit(5000),
         serviceClient()
-          .from('content_pieces')
+          .schema('workos').from('content_pieces')
           .select('id,status,platform,expected_outcome')
           .eq('org_id', orgId)
           .limit(5000),
         serviceClient()
-          .from('post_metrics')
+          .schema('workos').from('post_metrics')
           .select('content_piece_id,metric,value,captured_at')
           .eq('org_id', orgId)
           .order('captured_at', { ascending: false })

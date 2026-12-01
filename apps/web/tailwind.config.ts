@@ -11,6 +11,7 @@ const config: Config = {
       colors: {
         bg: withAlpha('bg'),
         surface: withAlpha('surface'),
+        'surface-2': withAlpha('surface-2'),
         surface2: withAlpha('surface-2'),
         border: withAlpha('border'),
         fg: withAlpha('fg'),

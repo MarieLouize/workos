@@ -131,7 +131,7 @@ export function classifyJob(input: ClassifyInput): ClassificationResult {
     label: passesThreshold && best ? best.label : null,
     confidence: passesThreshold && best ? best.confidence : 0,
     scores: allScores,
-    seniority: detectSeniority(input.title, input.config),
+    seniority: detectSeniority(input.title, input.config, directionConfig?.jobTitles),
     geo: classifyGeo(input.location ?? '', input.body ?? ''),
     excluded: excludedBy.length > 0 && eligible.length === 0,
     excludedBy,

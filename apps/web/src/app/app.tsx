@@ -23,7 +23,8 @@ const SearchStudioPage = lazyPage(
   'SearchStudioPage',
 );
 const PlaygroundPage = lazyPage(() => import('@/features/playground/playground-page'), 'PlaygroundPage');
-const PipelinePage = lazyPage(() => import('@/features/pipeline/pipeline-page'), 'PipelinePage');
+const OpportunitiesPage = lazyPage(() => import('@/features/opportunities/opportunities-page'), 'OpportunitiesPage');
+const OpportunityDetailPage = lazyPage(() => import('@/features/opportunities/opportunity-detail-page'), 'OpportunityDetailPage');
 const StudioListPage = lazyPage(() => import('@/features/studio/studio-list-page'), 'StudioListPage');
 const StudioNewPage = lazyPage(() => import('@/features/studio/studio-new-page'), 'StudioNewPage');
 const StudioDetailPage = lazyPage(
@@ -34,6 +35,7 @@ const PublishPage = lazyPage(() => import('@/features/publish/publish-page'), 'P
 const InsightsPage = lazyPage(() => import('@/features/insights/insights-page'), 'InsightsPage');
 const SettingsPage = lazyPage(() => import('@/features/settings/settings-page'), 'SettingsPage');
 const ContextPage = lazyPage(() => import('@/features/context/context-page'), 'ContextPage');
+const SyncPage = lazyPage(() => import('@/features/sync/sync-page'), 'SyncPage');
 
 function Suspended({ children }: { children: React.ReactNode }) {
   return (
@@ -121,13 +123,18 @@ export function App() {
             <Route path="hunt" element={<HuntPage />} />
             <Route path="hunt/profiles/:profileId" element={<SearchStudioPage />} />
             <Route path="playground" element={<PlaygroundPage />} />
-            <Route path="pipeline" element={<PipelinePage />} />
+            <Route path="opportunities" element={<OpportunitiesPage />} />
+            <Route path="pipeline" element={<OpportunitiesPage />} />
+            <Route path="opportunities/:opportunityId" element={<OpportunityDetailPage />} />
+            <Route path="pipeline/:opportunityId" element={<OpportunityDetailPage />} />
             <Route path="studio" element={<StudioListPage />} />
             <Route path="studio/new" element={<StudioNewPage />} />
             <Route path="studio/:artifactId" element={<StudioDetailPage />} />
             <Route path="publish" element={<PublishPage />} />
             <Route path="insights" element={<InsightsPage />} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="context" element={<ContextPage />} />
+            <Route path="sync" element={<SyncPage />} />
             <Route path="settings/context" element={<ContextPage />} />
             <Route path="*" element={<NotFound />} />
           </Route>

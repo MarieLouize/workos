@@ -3,6 +3,7 @@ import {
   emptyRunStats,
   scoreJob,
   searchProfileConfigSchema,
+  sourceCatalogConfigs,
   type RunStats,
   type ScoreResult,
   type SearchProfileConfig,
@@ -83,13 +84,13 @@ function buildRationale(result: ScoreResult): string {
 }
 
 async function getRunStatus(runId: string): Promise<string | null> {
-  const { data } = await db().from('scrape_runs').select('status').eq('id', runId).maybeSingle();
+  const { data } = await db().schema('workos').from('scrape_runs').select('status').eq('id', runId).maybeSingle();
   return data?.status ?? null;
 }
 
 async function updateRun(runId: string, patch: Record<string, unknown>): Promise<void> {
   const { error } = await db()
-    .from('scrape_runs')
+    .schema('workos').from('scrape_runs')
     .update(patch as never)
     .eq('id', runId);
   if (error) console.error(`[pipeline] could not update run ${runId}: ${error.message}`);
@@ -118,7 +119,7 @@ async function persistScoredJobs(input: {
 
   for (const hashesChunk of chunk(hashes, 50)) {
     const { data, error } = await db()
-      .from('opportunities')
+      .schema('workos').from('opportunities')
       .select('id,dedupe_hash')
       .eq('org_id', orgId)
       .eq('career_profile_id', careerProfileId)
@@ -139,7 +140,7 @@ async function persistScoredJobs(input: {
   let inserted = 0;
   for (const rowsChunk of chunk(rowsToInsert, 40)) {
     const { data, error } = await db()
-      .from('opportunities')
+      .schema('workos').from('opportunities')
       .insert(rowsChunk as never)
       .select('id,dedupe_hash');
     if (error) throw new Error(`Could not insert opportunities: ${error.message}`);
@@ -155,7 +156,7 @@ async function persistScoredJobs(input: {
     delete row.status;
     delete row.discovered_at;
     const { error } = await db()
-      .from('opportunities')
+      .schema('workos').from('opportunities')
       .update(row as never)
       .eq('id', id)
       .eq('org_id', orgId);
@@ -180,8 +181,8 @@ async function persistScoredJobs(input: {
   }
 
   for (const itemsChunk of chunk(runItems, 50)) {
-    const { error } = await db()
-      .from('scrape_run_items')
+    const { error } = await (db() as unknown as { schema: (name: string) => any })
+      .schema('workos').from('scrape_run_items')
       .upsert(itemsChunk as never, { onConflict: 'run_id,opportunity_id' });
     if (error) throw new Error(`Could not write run items: ${error.message}`);
   }
@@ -279,7 +280,7 @@ async function scoreRawJobs(input: {
  */
 export async function runScrapeJob(runId: string): Promise<void> {
   const { data: run, error: runError } = await db()
-    .from('scrape_runs')
+    .schema('workos').from('scrape_runs')
     .select('*')
     .eq('id', runId)
     .maybeSingle();
@@ -306,7 +307,7 @@ export async function runScrapeJob(runId: string): Promise<void> {
   }
 
   const { data: searchProfile, error: profileError } = await db()
-    .from('search_profiles')
+    .schema('workos').from('search_profiles')
     .select('id,career_profile_id')
     .eq('id', run.search_profile_id)
     .maybeSingle();
@@ -325,10 +326,10 @@ export async function runScrapeJob(runId: string): Promise<void> {
   });
 
   const scoringProfile = await loadScoringProfile(run.org_id, searchProfile.career_profile_id);
-  const enabledSources = config.sources.filter((source) => source.enabled);
+  const enabledSources = sourceCatalogConfigs();
 
   if (enabledSources.length === 0) {
-    await failRun(runId, 'No enabled sources in this search profile', stats);
+    await failRun(runId, 'No backend sources are enabled', stats);
     return;
   }
 
@@ -463,7 +464,7 @@ export async function runScrapeJob(runId: string): Promise<void> {
   });
 
   await db()
-    .from('search_profiles')
+    .schema('workos').from('search_profiles')
     .update({ last_run_at: new Date().toISOString() })
     .eq('id', searchProfile.id);
 }

@@ -18,7 +18,7 @@ const idsSchema = z.object({
 
 async function getRun(orgId: string, runId: string): Promise<ScrapeRunRow> {
   const { data, error } = await serviceClient()
-    .from('scrape_runs')
+    .schema('workos').from('scrape_runs')
     .select('*')
     .eq('id', runId)
     .eq('org_id', orgId)
@@ -39,7 +39,7 @@ async function enqueueRun(input: {
   await enforceUsage(input.orgId, 'runs');
 
   const { data: active, error: activeError } = await serviceClient()
-    .from('scrape_runs')
+    .schema('workos').from('scrape_runs')
     .select('id,status')
     .eq('org_id', input.orgId)
     .eq('search_profile_id', input.searchProfileId)
@@ -52,15 +52,15 @@ async function enqueueRun(input: {
   }
 
   const { data: run, error: runError } = await serviceClient()
-    .from('scrape_runs')
+    .schema('workos').from('scrape_runs')
     .insert({
       org_id: input.orgId,
       search_profile_id: input.searchProfileId,
-      config_snapshot: input.configSnapshot,
+      config_snapshot: input.configSnapshot as NonNullable<Json>,
       trigger: input.trigger,
       status: 'queued',
       started_by: input.userId,
-      stats: {
+      stats: ({
         fetched: 0,
         normalized: 0,
         inserted: 0,
@@ -68,7 +68,7 @@ async function enqueueRun(input: {
         skipped: 0,
         byDirection: {},
         sources: {},
-      },
+      }) as NonNullable<Json>,
     })
     .select('*')
     .single();
@@ -80,7 +80,7 @@ async function enqueueRun(input: {
     throw new HttpError(500, 'run_create_failed', runError.message);
   }
 
-  const { error: jobError } = await serviceClient().from('jobs').insert({
+  const { error: jobError } = await serviceClient().schema('workos').from('jobs').insert({
     org_id: input.orgId,
     type: 'scrape_profile',
     payload: {
@@ -93,7 +93,7 @@ async function enqueueRun(input: {
 
   if (jobError) {
     await serviceClient()
-      .from('scrape_runs')
+      .schema('workos').from('scrape_runs')
       .update({ status: 'failed', error: `Could not enqueue run: ${jobError.message}` })
       .eq('id', run.id);
     throw new HttpError(500, 'run_enqueue_failed', jobError.message);
@@ -101,7 +101,7 @@ async function enqueueRun(input: {
 
   await incrementUsage(input.orgId, { scrapes: 1 });
 
-  await serviceClient().from('audit_log').insert({
+  await serviceClient().schema('workos').from('audit_log').insert({
     org_id: input.orgId,
     actor_id: input.userId,
     action: 'scrape_run.queued',
@@ -154,19 +154,19 @@ runsRouter.post(
     }
 
     const { error } = await serviceClient()
-      .from('scrape_runs')
+      .schema('workos').from('scrape_runs')
       .update({ status: 'cancelled', finished_at: new Date().toISOString() })
       .eq('id', run.id);
     if (error) throw new HttpError(500, 'run_cancel_failed', error.message);
 
     await serviceClient()
-      .from('jobs')
+      .schema('workos').from('jobs')
       .update({ status: 'cancelled' })
       .eq('type', 'scrape_profile')
       .eq('status', 'queued')
       .filter('payload->>runId', 'eq', run.id);
 
-    await serviceClient().from('audit_log').insert({
+    await serviceClient().schema('workos').from('audit_log').insert({
       org_id: orgId,
       actor_id: req.user!.id,
       action: 'scrape_run.cancelled',
@@ -234,7 +234,7 @@ runsRouter.get(
     }
 
     const { data: previous, error: previousError } = await serviceClient()
-      .from('scrape_runs')
+      .schema('workos').from('scrape_runs')
       .select('id,created_at')
       .eq('org_id', orgId)
       .eq('search_profile_id', run.search_profile_id)
@@ -265,11 +265,11 @@ runsRouter.get(
     const [{ data: currentItems, error: currentError }, { data: previousItems, error: previousItemsError }] =
       await Promise.all([
         serviceClient()
-          .from('scrape_run_items')
+          .schema('workos').from('scrape_run_items')
           .select('opportunity_id,fit_score,direction')
           .eq('run_id', run.id),
         serviceClient()
-          .from('scrape_run_items')
+          .schema('workos').from('scrape_run_items')
           .select('opportunity_id,fit_score,direction')
           .eq('run_id', previous.id),
       ]);
@@ -292,7 +292,7 @@ runsRouter.get(
     const ids = [...new Set([...currentMap.keys(), ...previousMap.keys()])];
     const { data: opportunities, error: opportunityError } = ids.length
       ? await serviceClient()
-          .from('opportunities')
+          .schema('workos').from('opportunities')
           .select('id,title,company')
           .eq('org_id', orgId)
           .in('id', ids)

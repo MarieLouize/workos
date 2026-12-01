@@ -77,10 +77,10 @@ export function ConfigEditor({
           <Card className="p-4">
             <h3 className="text-sm font-semibold">Seniority filter</h3>
             <p className="text-xs text-muted">
-              Unstated seniority is treated as unknown (not automatically entry-level).
+              Global fallback. A job title with its own seniority options overrides this filter; unstated seniority is treated as unknown.
             </p>
             <div className="mt-3 space-y-3">
-              <FormField label="Include" hint="Leave empty to allow every level.">
+              <FormField label="Include" hint="Fallback when a job title has no seniority options. Leave empty to allow every level.">
                 <ToggleChips
                   options={SENIORITY_OPTIONS}
                   selected={draft.seniority.include.filter((level) => level !== 'unspecified')}
@@ -186,12 +186,7 @@ export function ConfigEditor({
         </Card>
       ) : null}
 
-      {tab === 'sources' ? (
-        <SourcesEditor
-          sources={draft.sources}
-          onChange={(sources) => apply((next) => { next.sources = sources; })}
-        />
-      ) : null}
+      {tab === 'sources' ? <SourcesEditor /> : null}
 
       {tab === 'scoring' ? (
         <ScoringEditor
@@ -205,8 +200,11 @@ export function ConfigEditor({
       {tab === 'schedule' ? (
         <Card className="space-y-4 p-4">
           <div>
-            <h3 className="text-sm font-semibold">Run schedule</h3>
-            <p className="text-xs text-muted">Stored now; the scheduler activates in Phase 2.</p>
+            <h3 className="text-sm font-semibold">Individual run schedule</h3>
+            <p className="text-xs text-muted">
+              Legacy per-profile scheduling. Scheduled syncs now run all active profiles from the Sync page;
+              these fields are retained for compatibility.
+            </p>
           </div>
           <FormField label="Cron" htmlFor="schedule-cron" hint="Standard five-field cron in the selected timezone.">
             <Input

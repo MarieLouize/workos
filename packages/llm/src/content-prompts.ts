@@ -1,6 +1,15 @@
 import type { ContentDraft } from '@workos/core';
 import type { ArtifactFact } from './prompts.js';
 
+export interface ContentBrandContext {
+  audience?: string;
+  positioning?: string;
+  pillars?: string[];
+  platforms?: string[];
+  cadence?: string;
+  guardrails?: string;
+}
+
 export interface ContentPromptInput {
   topic: string;
   platform: string;
@@ -8,6 +17,7 @@ export interface ContentPromptInput {
   signal?: { title: string; body: string | null; url: string | null; source: string } | null;
   facts: ArtifactFact[];
   voiceSamples?: string[];
+  brand?: ContentBrandContext;
 }
 
 export interface BuiltContentPrompt {
@@ -57,9 +67,20 @@ export function buildContentPrompt(input: ContentPromptInput): BuiltContentPromp
     '4. Match the supplied voice samples. Avoid generic hype, emoji spam, and fake vulnerability.',
     '5. Output valid JSON only: {"angle": string, "body": string, "expectedOutcome": {"metric": "impressions"|"likes"|"comments"|"saves"|"clicks"|"replies", "target": number}, "factIds": string[]}',
     '6. The body must be ready to post. No preamble like "Here is a post".',
+    '7. Respect brand guardrails and avoid topics the brand has ruled out.',
     PLATFORM_GUIDE[input.platform] ?? PLATFORM_GUIDE.other,
     FORMAT_GUIDE[input.format] ?? FORMAT_GUIDE.single,
   ].join('\n');
+
+  const brand = input.brand ?? {};
+  const brandLines = [
+    brand.audience ? `Audience: ${brand.audience}` : '',
+    brand.positioning ? `Positioning: ${brand.positioning}` : '',
+    brand.pillars && brand.pillars.length > 0 ? `Pillars: ${brand.pillars.join(', ')}` : '',
+    brand.platforms && brand.platforms.length > 0 ? `Preferred platforms: ${brand.platforms.join(', ')}` : '',
+    brand.cadence ? `Cadence: ${brand.cadence}` : '',
+    brand.guardrails ? `Guardrails: ${brand.guardrails}` : '',
+  ].filter(Boolean).join('\n');
 
   const user = [
     `TOPIC: ${input.topic}`,
@@ -68,6 +89,9 @@ export function buildContentPrompt(input: ContentPromptInput): BuiltContentPromp
     input.signal
       ? `SIGNAL\n${input.signal.title}\n${input.signal.source}${input.signal.url ? ` · ${input.signal.url}` : ''}\n${(input.signal.body ?? '').slice(0, 2500)}`
       : '',
+    '',
+    'BRAND CONTEXT',
+    brandLines || 'No brand context supplied.',
     '',
     'VOICE SAMPLES',
     voice,

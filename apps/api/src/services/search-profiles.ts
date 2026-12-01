@@ -15,7 +15,7 @@ export interface StoredSearchProfile {
 
 export async function loadSearchProfile(orgId: string, searchProfileId: string): Promise<StoredSearchProfile> {
   const { data, error } = await serviceClient()
-    .from('search_profiles')
+    .schema('workos').from('search_profiles')
     .select('id,org_id,career_profile_id,name,description,version,active,config')
     .eq('id', searchProfileId)
     .eq('org_id', orgId)

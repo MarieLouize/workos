@@ -424,6 +424,13 @@ function ArtifactEditor({
             </div>
           </div>
 
+          {content.contact ? (
+            <p className="mt-2 rounded-card border border-border bg-surface-2/40 p-2 text-[11px] text-muted">
+              {[content.contact.name, content.contact.email, content.contact.phone, content.contact.location, ...(content.contact.links ?? [])]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          ) : null}
           {content.question ? (
             <p className="mt-2 rounded-card border border-border bg-surface-2/40 p-2 text-[11px] text-muted">
               Question: {content.question}
@@ -696,7 +703,7 @@ export function StudioDetailPage() {
     enabled: Boolean(artifactId),
     queryFn: async () => {
       const { data, error } = await getSupabase()
-        .from('artifacts')
+        .schema('workos').from('artifacts')
         .select('*')
         .eq('id', artifactId!)
         .eq('org_id', org.id)
@@ -713,7 +720,7 @@ export function StudioDetailPage() {
     enabled: Boolean(artifact),
     queryFn: async () => {
       const { data, error } = await getSupabase()
-        .from('artifact_claims')
+        .schema('workos').from('artifact_claims')
         .select('*')
         .eq('artifact_id', artifact!.id);
       if (error) throw error;
@@ -726,7 +733,7 @@ export function StudioDetailPage() {
     enabled: Boolean(artifact?.opportunity_id),
     queryFn: async () => {
       const { data, error } = await getSupabase()
-        .from('opportunities')
+        .schema('workos').from('opportunities')
         .select('*')
         .eq('id', artifact!.opportunity_id!)
         .eq('org_id', org.id)
@@ -741,7 +748,7 @@ export function StudioDetailPage() {
     enabled: Boolean(artifact),
     queryFn: async () => {
       const { data, error } = await getSupabase()
-        .from('context_facts')
+        .schema('workos').from('context_facts')
         .select('*')
         .eq('org_id', org.id)
         .eq('career_profile_id', artifact!.career_profile_id)

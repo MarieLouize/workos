@@ -14,7 +14,7 @@ cp .env.example .env
 npm install
 supabase start
 supabase db reset          # applies 0001–0015 + seed presets
-npm run db:types           # replace hand-written DB types
+npm run db:types           # regenerate database.generated.ts (keep the wrapper)
 npm run typecheck
 npm test
 npm run build              # includes the web production build

@@ -60,7 +60,7 @@ export function ContextImportCard({
 
       if (!profileId) {
         const { data, error: profileError } = await supabase
-          .from('career_profiles')
+          .schema('workos').from('career_profiles')
           .insert({ org_id: orgId, name: 'Career profile', kind: 'personal', owner_user_id: user.id })
           .select('id')
           .single();
@@ -87,7 +87,7 @@ export function ContextImportCard({
         return;
       }
 
-      const { error: insertError } = await supabase.from('context_facts').insert(rows);
+      const { error: insertError } = await supabase.schema('workos').from('context_facts').insert(rows);
       if (insertError) throw insertError;
 
       await queryClient.invalidateQueries({ queryKey: ['context-facts', orgId] });

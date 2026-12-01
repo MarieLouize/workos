@@ -15,14 +15,15 @@
     "@supabase/supabase-js": "^2.47.10",
     "@workos/core": "*",
     "@workos/db": "*",
+    "@workos/llm": "*",
     "cors": "^2.8.5",
+    "cron-parser": "^4.9.0",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "helmet": "^8.0.0",
     "pdfkit": "^0.20.2",
     "ws": "^8.22.0",
-    "zod": "^3.23.8",
-    "@workos/llm": "*"
+    "zod": "^3.23.8"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
