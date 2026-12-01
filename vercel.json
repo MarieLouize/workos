@@ -1,12 +1,15 @@
 {
   "installCommand": "npm ci",
-  "buildCommand": "npm run build --workspace @workos/web",
+  "buildCommand": "npm run build --workspace @workos/api && npm run build --workspace @workos/web",
   "outputDirectory": "apps/web/dist",
   "functions": {
     "api/handler.ts": {
       "maxDuration": 60,
       "memory": 1024,
-      "includeFiles": "node_modules/pdfkit/js/data/**"
+      "includeFiles": [
+        "apps/api/dist/**",
+        "node_modules/pdfkit/js/data/**"
+      ]
     }
   },
   "rewrites": [
