@@ -40,6 +40,7 @@ export function DirectionEditor({
         enabled: true,
         titleKeywords: [],
         jobTitles: [],
+        matchAllTitles: false,
         bodyKeywords: [],
         excludeKeywords: [],
         minScore: 2,

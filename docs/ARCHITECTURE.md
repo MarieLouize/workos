@@ -108,9 +108,9 @@ The API also enforces membership and role checks before using the service-role c
 ## Hunt data flow
 
 ```text
-Search profile
+Search profile(s) + built-in default EMEA profile
   -> sync run
-  -> one scrape run per active profile
+  -> one scrape run per active profile and the default profile
   -> source adapters fetch jobs
   -> classifier scores each item
   -> dedupe against existing opportunities
@@ -118,6 +118,10 @@ Search profile
   -> user shortlists/applies/rejects
   -> application notes and artifacts
 ```
+
+The built-in default profile is defined in `packages/core/src/search-profile.ts` as `defaultEmeaProfileConfig()`. It does not depend on any stored search profile or Hunt setting. It targets entry-to-mid tech and customer support roles, plus any other entry-to-mid EMEA role.
+
+Every scraped job is also checked with `isEmeaFriendly()` before it is stored. Listings that are US-only, Americas-only, APAC-only, or otherwise restricted outside EMEA/worldwide/Africa are skipped.
 
 Source adapters live in `apps/worker/src/sources`. Source metadata is defined centrally in `packages/core/src/search-profile.ts`.
 

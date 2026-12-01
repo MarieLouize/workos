@@ -1,6 +1,7 @@
 import {
   dedupeHash,
   emptyRunStats,
+  isEmeaFriendly,
   scoreJob,
   searchProfileConfigSchema,
   sourceCatalogConfigs,
@@ -254,6 +255,11 @@ async function scoreRawJobs(input: {
       },
     });
 
+    if (!isEmeaFriendly(result.classification.geo)) {
+      skipped += 1;
+      continue;
+    }
+
     if (result.hardExcluded || !result.classification.direction) {
       skipped += 1;
       continue;
@@ -301,21 +307,38 @@ export async function runScrapeJob(runId: string): Promise<void> {
   }
   const config = parsedConfig.data;
 
-  if (!run.search_profile_id) {
-    await failRun(runId, 'Run has no search profile linked', stats);
-    return;
-  }
+  let searchProfile: { id: string; career_profile_id: string } | null = null;
+  let careerProfileId: string;
 
-  const { data: searchProfile, error: profileError } = await db()
-    .schema('workos').from('search_profiles')
-    .select('id,career_profile_id')
-    .eq('id', run.search_profile_id)
-    .maybeSingle();
+  if (run.search_profile_id) {
+    const { data, error } = await db()
+      .schema('workos').from('search_profiles')
+      .select('id,career_profile_id')
+      .eq('id', run.search_profile_id)
+      .maybeSingle();
 
-  if (profileError) throw new Error(`Could not load search profile: ${profileError.message}`);
-  if (!searchProfile) {
-    await failRun(runId, 'Search profile was deleted before the run started', stats);
-    return;
+    if (error) throw new Error(`Could not load search profile: ${error.message}`);
+    if (!data) {
+      await failRun(runId, 'Search profile was deleted before the run started', stats);
+      return;
+    }
+    searchProfile = data;
+    careerProfileId = data.career_profile_id;
+  } else {
+    const { data, error } = await db()
+      .schema('workos').from('career_profiles')
+      .select('id')
+      .eq('org_id', run.org_id)
+      .order('created_at', { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) throw new Error(`Could not load a career profile: ${error.message}`);
+    if (!data) {
+      await failRun(runId, 'No career profile exists for this organization', stats);
+      return;
+    }
+    careerProfileId = data.id;
   }
 
   await updateRun(runId, {
@@ -325,7 +348,7 @@ export async function runScrapeJob(runId: string): Promise<void> {
     stats,
   });
 
-  const scoringProfile = await loadScoringProfile(run.org_id, searchProfile.career_profile_id);
+  const scoringProfile = await loadScoringProfile(run.org_id, careerProfileId);
   const enabledSources = sourceCatalogConfigs();
 
   if (enabledSources.length === 0) {
@@ -390,7 +413,7 @@ export async function runScrapeJob(runId: string): Promise<void> {
 
       const persisted = await persistScoredJobs({
         orgId: run.org_id,
-        careerProfileId: searchProfile.career_profile_id,
+        careerProfileId,
         runId,
         jobs: scored,
       });
@@ -463,8 +486,10 @@ export async function runScrapeJob(runId: string): Promise<void> {
     stats,
   });
 
-  await db()
-    .schema('workos').from('search_profiles')
-    .update({ last_run_at: new Date().toISOString() })
-    .eq('id', searchProfile.id);
+  if (searchProfile) {
+    await db()
+      .schema('workos').from('search_profiles')
+      .update({ last_run_at: new Date().toISOString() })
+      .eq('id', searchProfile.id);
+  }
 }

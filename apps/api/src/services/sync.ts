@@ -1,6 +1,11 @@
 import cronParser from 'cron-parser';
 import type { Json, ScrapeRunRow, SyncRunRow, SyncScheduleRow } from '@workos/db';
-import { emptyRunStats, searchProfileConfigSchema } from '@workos/core';
+import {
+  DEFAULT_EMEA_PROFILE_NAME,
+  defaultEmeaProfileConfig,
+  emptyRunStats,
+  searchProfileConfigSchema,
+} from '@workos/core';
 import { HttpError } from '../errors.js';
 import { serviceClient } from '../supabase.js';
 import { enforceUsage, incrementUsage } from './usage.js';
@@ -165,7 +170,12 @@ function aggregateStats(runs: ScrapeRunRow[]) {
 
 async function attachProfileNames(orgId: string, runs: ScrapeRunRow[]) {
   const ids = [...new Set(runs.map((run) => run.search_profile_id).filter((id): id is string => Boolean(id)))];
-  if (ids.length === 0) return runs.map((run) => ({ ...run, profile_name: 'Deleted profile' }));
+  if (ids.length === 0) {
+    return runs.map((run) => ({
+      ...run,
+      profile_name: run.search_profile_id ? 'Deleted profile' : DEFAULT_EMEA_PROFILE_NAME,
+    }));
+  }
 
   const { data, error } = await serviceClient()
     .schema('workos')
@@ -177,7 +187,9 @@ async function attachProfileNames(orgId: string, runs: ScrapeRunRow[]) {
   const names = new Map((data ?? []).map((profile) => [profile.id, profile.name]));
   return runs.map((run) => ({
     ...run,
-    profile_name: run.search_profile_id ? names.get(run.search_profile_id) ?? 'Deleted profile' : 'Unknown profile',
+    profile_name: run.search_profile_id
+      ? names.get(run.search_profile_id) ?? 'Deleted profile'
+      : DEFAULT_EMEA_PROFILE_NAME,
   }));
 }
 
@@ -232,9 +244,7 @@ export async function createSyncRun(input: {
     .eq('active', true)
     .order('created_at', { ascending: true });
   if (profileError) throw new HttpError(500, 'profiles_lookup_failed', profileError.message);
-  if (!profiles || profiles.length === 0) {
-    throw new HttpError(409, 'no_active_profiles', 'Activate at least one search profile before running sync');
-  }
+  const activeProfiles = profiles ?? [];
 
   const { data: activeSync, error: activeSyncError } = await client
     .schema('workos')
@@ -246,27 +256,30 @@ export async function createSyncRun(input: {
   if (activeSyncError) throw new HttpError(500, 'sync_state_failed', activeSyncError.message);
   if (activeSync) throw new HttpError(409, 'sync_already_active', `Sync is already ${activeSync.status}`);
 
-  const profileIds = profiles.map((profile) => profile.id);
-  const { data: activeRuns, error: activeRunsError } = await client
-    .schema('workos')
-    .from('scrape_runs')
-    .select('id,search_profile_id,status')
-    .eq('org_id', input.orgId)
-    .in('search_profile_id', profileIds)
-    .in('status', ['queued', 'running']);
-  if (activeRunsError) throw new HttpError(500, 'active_runs_lookup_failed', activeRunsError.message);
-  if (activeRuns && activeRuns.length > 0) {
-    throw new HttpError(409, 'profile_run_active', 'A profile in this sync already has an active run');
+  const profileIds = activeProfiles.map((profile) => profile.id);
+  if (profileIds.length > 0) {
+    const { data: activeRuns, error: activeRunsError } = await client
+      .schema('workos')
+      .from('scrape_runs')
+      .select('id,search_profile_id,status')
+      .eq('org_id', input.orgId)
+      .in('search_profile_id', profileIds)
+      .in('status', ['queued', 'running']);
+    if (activeRunsError) throw new HttpError(500, 'active_runs_lookup_failed', activeRunsError.message);
+    if (activeRuns && activeRuns.length > 0) {
+      throw new HttpError(409, 'profile_run_active', 'A profile in this sync already has an active run');
+    }
   }
 
-  for (const profile of profiles) {
+  for (const profile of activeProfiles) {
     const parsed = searchProfileConfigSchema.safeParse(profile.config);
     if (!parsed.success) {
       throw new HttpError(409, 'invalid_profile_config', `Search profile "${profile.name}" has invalid config`);
     }
   }
 
-  await enforceUsage(input.orgId, 'runs', profiles.length);
+  const runCount = activeProfiles.length + 1;
+  await enforceUsage(input.orgId, 'runs', runCount);
 
   const { data: syncRun, error: syncError } = await client
     .schema('workos')
@@ -283,7 +296,41 @@ export async function createSyncRun(input: {
   if (syncError) throw new HttpError(500, 'sync_create_failed', syncError.message);
 
   try {
-    for (const profile of profiles) {
+    const defaultConfig = {
+      ...defaultEmeaProfileConfig(),
+      schedule: { ...defaultEmeaProfileConfig().schedule, maxResults: schedule.max_results },
+    };
+    const { data: defaultRun, error: defaultRunError } = await client
+      .schema('workos')
+      .from('scrape_runs')
+      .insert({
+        org_id: input.orgId,
+        search_profile_id: null,
+        sync_run_id: syncRun.id,
+        config_snapshot: defaultConfig as unknown as NonNullable<Json>,
+        trigger: input.trigger === 'schedule' ? 'schedule' : 'manual',
+        status: 'queued',
+        started_by: input.userId,
+        stats: emptyRunStats() as unknown as NonNullable<Json>,
+      })
+      .select('id')
+      .single();
+    if (defaultRunError) throw new HttpError(500, 'sync_run_create_failed', defaultRunError.message);
+
+    const { error: defaultJobError } = await client.schema('workos').from('jobs').insert({
+      org_id: input.orgId,
+      type: 'scrape_profile',
+      payload: {
+        runId: defaultRun.id,
+        orgId: input.orgId,
+        searchProfileId: null,
+        syncRunId: syncRun.id,
+        defaultProfile: true,
+      },
+    });
+    if (defaultJobError) throw new HttpError(500, 'sync_job_create_failed', defaultJobError.message);
+
+    for (const profile of activeProfiles) {
       const parsed = searchProfileConfigSchema.safeParse(profile.config);
       if (!parsed.success) {
         throw new HttpError(409, 'invalid_profile_config', `Search profile "${profile.name}" has invalid config`);
@@ -335,7 +382,7 @@ export async function createSyncRun(input: {
     throw error;
   }
 
-  await incrementUsage(input.orgId, { scrapes: profiles.length });
+  await incrementUsage(input.orgId, { scrapes: runCount });
 
   await client.schema('workos').from('audit_log').insert({
     org_id: input.orgId,
@@ -343,7 +390,7 @@ export async function createSyncRun(input: {
     action: 'sync_run.queued',
     entity_type: 'sync_run',
     entity_id: syncRun.id,
-    after: { trigger: input.trigger, profiles: profiles.length },
+    after: { trigger: input.trigger, profiles: activeProfiles.length, defaultProfile: true },
   });
 
   await dispatchWorker(syncRun.id);

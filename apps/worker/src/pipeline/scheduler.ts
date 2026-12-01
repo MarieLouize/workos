@@ -1,5 +1,6 @@
 import {
   currentPeriodStart,
+  defaultEmeaProfileConfig,
   emptyRunStats,
   planLimits,
   searchProfileConfigSchema,
@@ -76,30 +77,29 @@ export async function schedulerTick(now = new Date()): Promise<void> {
         continue;
       }
 
-      if (!profiles || profiles.length === 0) {
-        console.log(`[scheduler] skipping ${schedule.org_id}: no active profiles`);
-        await touchSchedule(schedule.org_id);
-        continue;
-      }
+      const activeProfiles = profiles ?? [];
+      const runCount = activeProfiles.length + 1;
 
-      if (!(await orgCanRun(schedule.org_id, profiles.length))) {
+      if (!(await orgCanRun(schedule.org_id, runCount))) {
         console.log(`[scheduler] skipping ${schedule.org_id}: monthly run limit reached`);
         await touchSchedule(schedule.org_id);
         continue;
       }
 
-      const profileIds = profiles.map((profile) => profile.id);
-      const { data: activeRuns } = await db()
-        .schema('workos').from('scrape_runs')
-        .select('id')
-        .eq('org_id', schedule.org_id)
-        .in('search_profile_id', profileIds)
-        .in('status', ['queued', 'running']);
+      const profileIds = activeProfiles.map((profile) => profile.id);
+      if (profileIds.length > 0) {
+        const { data: activeRuns } = await db()
+          .schema('workos').from('scrape_runs')
+          .select('id')
+          .eq('org_id', schedule.org_id)
+          .in('search_profile_id', profileIds)
+          .in('status', ['queued', 'running']);
 
-      if (activeRuns && activeRuns.length > 0) {
-        console.log(`[scheduler] skipping ${schedule.org_id}: a profile already has an active run`);
-        await touchSchedule(schedule.org_id);
-        continue;
+        if (activeRuns && activeRuns.length > 0) {
+          console.log(`[scheduler] skipping ${schedule.org_id}: a profile already has an active run`);
+          await touchSchedule(schedule.org_id);
+          continue;
+        }
       }
 
       const { data: syncRun, error: syncError } = await db()
@@ -118,7 +118,47 @@ export async function schedulerTick(now = new Date()): Promise<void> {
       }
 
       let failed = false;
-      for (const profile of profiles) {
+      const defaultConfig = {
+        ...defaultEmeaProfileConfig(),
+        schedule: { ...defaultEmeaProfileConfig().schedule, maxResults: schedule.max_results },
+      };
+      const { data: defaultRun, error: defaultRunError } = await db()
+        .schema('workos').from('scrape_runs')
+        .insert({
+          org_id: schedule.org_id,
+          search_profile_id: null,
+          sync_run_id: syncRun.id,
+          config_snapshot: defaultConfig as unknown as NonNullable<Json>,
+          trigger: 'schedule',
+          status: 'queued',
+          stats: emptyRunStats() as unknown as NonNullable<Json>,
+        })
+        .select('id')
+        .single();
+
+      if (defaultRunError || !defaultRun) {
+        console.error(`[scheduler] default run create failed for ${schedule.org_id}: ${defaultRunError?.message ?? 'no row'}`);
+        failed = true;
+      } else {
+        const { error: defaultJobError } = await db().schema('workos').from('jobs').insert({
+          org_id: schedule.org_id,
+          type: 'scrape_profile',
+          payload: {
+            runId: defaultRun.id,
+            orgId: schedule.org_id,
+            searchProfileId: null,
+            syncRunId: syncRun.id,
+            defaultProfile: true,
+          },
+        });
+        if (defaultJobError) {
+          console.error(`[scheduler] default job create failed for ${schedule.org_id}: ${defaultJobError.message}`);
+          failed = true;
+        }
+      }
+
+      for (const profile of activeProfiles) {
+        if (failed) break;
         const parsed = searchProfileConfigSchema.safeParse(profile.config);
         if (!parsed.success) {
           console.error(`[scheduler] invalid profile config ${profile.id}; failing sync ${syncRun.id}`);
@@ -184,7 +224,7 @@ export async function schedulerTick(now = new Date()): Promise<void> {
 
       await db().rpc('increment_usage', {
         p_org: schedule.org_id,
-        p_scrapes: profiles.length,
+        p_scrapes: runCount,
         p_generations: 0,
         p_tokens: 0,
       });
@@ -197,10 +237,10 @@ export async function schedulerTick(now = new Date()): Promise<void> {
         action: 'sync_run.queued',
         entity_type: 'sync_run',
         entity_id: syncRun.id,
-        after: { trigger: 'schedule', profiles: profiles.length },
+        after: { trigger: 'schedule', profiles: activeProfiles.length, defaultProfile: true },
       });
 
-      console.log(`[scheduler] queued sync ${syncRun.id} for ${profiles.length} profile(s)`);
+      console.log(`[scheduler] queued sync ${syncRun.id} for ${runCount} profile(s)`);
     }
   } finally {
     running = false;

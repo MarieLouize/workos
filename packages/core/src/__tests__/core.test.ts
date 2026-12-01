@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   defaultSearchProfileConfig,
+  defaultEmeaProfileConfig,
   searchProfileConfigSchema,
   classifyJob,
   detectSeniority,
@@ -22,6 +23,8 @@ import {
   SEARCH_PROFILE_TEMPLATES,
   searchProfileTemplateConfig,
   searchProfileTemplateForTitles,
+  classifyGeo,
+  isEmeaFriendly,
   type SearchProfileConfig,
 } from '../index.js';
 
@@ -125,6 +128,38 @@ describe('search profile config', () => {
       seniority: { include: ['intern', 'entry'], exclude: ['entry'], customPatterns: [] },
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('default EMEA profile', () => {
+  it('is always entry-to-mid, EMEA-focused, and allows any EMEA role', () => {
+    const config = defaultEmeaProfileConfig();
+
+    expect(config.seniority.include).toEqual(['entry', 'junior', 'mid']);
+    expect(config.locations.regions).toEqual(['emea', 'africa']);
+    expect(config.locations.remoteOnly).toBe(true);
+    expect(config.directions.some((direction) => direction.matchAllTitles)).toBe(true);
+
+    const nonTech = classifyJob({
+      config,
+      title: 'Office Manager',
+      location: 'Remote - EMEA',
+    });
+    expect(nonTech.direction).toBe('emea_any_entry_mid');
+
+    const senior = scoreJob({
+      config,
+      job: { title: 'Senior Office Manager', location: 'Remote - EMEA' },
+    });
+    expect(senior.hardExcluded).toBe(true);
+  });
+
+  it('keeps only EMEA-friendly geographies', () => {
+    expect(isEmeaFriendly(classifyGeo('Remote - EMEA'))).toBe(true);
+    expect(isEmeaFriendly(classifyGeo('Remote - Worldwide'))).toBe(true);
+    expect(isEmeaFriendly(classifyGeo('Lagos, Nigeria'))).toBe(true);
+    expect(isEmeaFriendly(classifyGeo('Remote - US only'))).toBe(false);
+    expect(isEmeaFriendly(classifyGeo('New York, USA'))).toBe(false);
   });
 });
 

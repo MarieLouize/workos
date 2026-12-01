@@ -190,7 +190,7 @@ export function SyncPage() {
     <PageContainer>
       <PageHeader
         title="Sync"
-        description="One scheduled scrape across all active search profiles. Individual profile runs live in Search Studio for testing."
+        description="One scheduled scrape across every active search profile plus the built-in EMEA profile. Individual profile runs live in Search Studio for testing."
         meta={<Badge tone={active ? 'info' : 'neutral'}>{active ? 'sync in progress' : 'ready'}</Badge>}
         actions={
           <Button

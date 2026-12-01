@@ -233,7 +233,14 @@ export function HuntPage() {
             const directions = parsed.success
               ? parsed.data.directions.filter((direction) => direction.enabled)
               : [];
-            const seniority = parsed.success ? parsed.data.seniority : null;
+            const seniorityLevels = parsed.success
+              ? [...new Set([
+                  ...parsed.data.seniority.include,
+                  ...parsed.data.directions.flatMap((direction) =>
+                    direction.jobTitles.flatMap((jobTitle) => jobTitle.seniority),
+                  ),
+                ])]
+              : [];
 
             return (
               <Card key={profile.id} interactive className="flex flex-col p-4">
@@ -262,8 +269,8 @@ export function HuntPage() {
                   <span>v{profile.version}</span>
                   <span aria-hidden>·</span>
                   <span>
-                    {seniority && seniority.include.length > 0
-                      ? `seniority: ${seniority.include.join(', ')}`
+                    {seniorityLevels.length > 0
+                      ? `seniority: ${seniorityLevels.join(', ')}`
                       : 'seniority: any'}
                   </span>
                   {parsed.success ? (

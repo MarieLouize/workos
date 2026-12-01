@@ -60,6 +60,8 @@ Then sign in with `demo@workos.local` and the `DEMO_PASSWORD` from `.env`.
 ## What is included
 
 - `Hunt` — search profiles, source scraping, opportunities, applications, and artifacts
+- Always-on default profile for entry-to-mid tech, support, and EMEA roles
+- EMEA-friendly filtering for every scraped job
 - `Publish` — content planning and evidence-backed drafts
 - `Context` — career profiles and verified evidence used by both loops
 - Multi-tenant organizations, members, roles, RLS, audit log, and usage limits

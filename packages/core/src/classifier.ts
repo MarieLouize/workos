@@ -92,6 +92,11 @@ export function classifyJob(input: ClassifyInput): ClassificationResult {
       }
     }
 
+    if (direction.matchAllTitles && titleScore === 0) {
+      evidence.push({ field: 'title', term: 'Any role', weight: 1 });
+      titleScore = 1;
+    }
+
     const score = rejectedBy.length > 0 ? 0 : titleScore + bodyScore;
     const confidence = score === 0 ? 0 : score / (score + 2);
 
@@ -131,7 +136,11 @@ export function classifyJob(input: ClassifyInput): ClassificationResult {
     label: passesThreshold && best ? best.label : null,
     confidence: passesThreshold && best ? best.confidence : 0,
     scores: allScores,
-    seniority: detectSeniority(input.title, input.config, directionConfig?.jobTitles),
+    seniority: detectSeniority(
+      input.title,
+      input.config,
+      input.config.directions.flatMap((direction) => direction.jobTitles),
+    ),
     geo: classifyGeo(input.location ?? '', input.body ?? ''),
     excluded: excludedBy.length > 0 && eligible.length === 0,
     excludedBy,
