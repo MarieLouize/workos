@@ -14,7 +14,6 @@ import {
 import type { OpportunityRow } from '@workos/db';
 import { useCurrentOrg } from '@/app/use-current-org';
 import { useAuth } from '@/app/auth';
-import { useActiveCareerProfile } from '@/app/career-profile';
 import { getSupabase } from '@/lib/supabase/client';
 import { PageContainer } from '@/app/app-shell';
 import { PageHeader } from '@/components/ui/page-header';
@@ -24,7 +23,6 @@ import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Textarea } from '@/components/ui/textarea';
 import { Select } from '@/components/ui/select';
-import { EmptyState } from '@/components/ui/empty-state';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -33,7 +31,6 @@ import { ageDays, explanationOf, salary, scoreTone } from './opportunity-utils';
 export function OpportunityDetailPage() {
   const org = useCurrentOrg();
   const { user } = useAuth();
-  const { profile, loading: profileLoading } = useActiveCareerProfile(org.id);
   const { opportunityId } = useParams();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -44,8 +41,8 @@ export function OpportunityDetailPage() {
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const opportunityQuery = useQuery({
-    queryKey: ['opportunity', org.id, profile?.id, opportunityId],
-    enabled: Boolean(profile && opportunityId),
+    queryKey: ['opportunity', org.id, opportunityId],
+    enabled: Boolean(opportunityId),
     queryFn: async () => {
       const { data, error } = await getSupabase()
         .schema('workos')
@@ -53,7 +50,6 @@ export function OpportunityDetailPage() {
         .select('*')
         .eq('id', opportunityId!)
         .eq('org_id', org.id)
-        .eq('career_profile_id', profile!.id)
         .maybeSingle();
       if (error) throw error;
       return data;
@@ -61,15 +57,14 @@ export function OpportunityDetailPage() {
   });
 
   const navQuery = useQuery({
-    queryKey: ['opportunity-nav', org.id, profile?.id],
-    enabled: Boolean(profile),
+    queryKey: ['opportunity-nav', org.id],
+    enabled: true,
     queryFn: async () => {
       const { data, error } = await getSupabase()
         .schema('workos')
         .from('opportunities')
         .select('id,title,company,fit_score,date_posted,discovered_at')
         .eq('org_id', org.id)
-        .eq('career_profile_id', profile!.id)
         .neq('status', 'archived')
         .order('fit_score', { ascending: false })
         .limit(400);
@@ -171,28 +166,11 @@ export function OpportunityDetailPage() {
     },
   });
 
-  if (profileLoading || opportunityQuery.isLoading) {
+  if (opportunityQuery.isLoading) {
     return (
       <PageContainer>
         <Skeleton className="h-10 w-64" />
         <Skeleton className="h-96" />
-      </PageContainer>
-    );
-  }
-
-  if (!profile) {
-    return (
-      <PageContainer>
-        <EmptyState
-          icon={ArrowLeft}
-          title="No active career profile"
-          description="Create or select a career profile before viewing opportunities."
-          action={
-            <Button asChild variant="primary">
-              <Link to={`/${org.slug}/context`}>Open context</Link>
-            </Button>
-          }
-        />
       </PageContainer>
     );
   }

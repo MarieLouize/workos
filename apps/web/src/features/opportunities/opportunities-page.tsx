@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { OpportunityRow } from '@workos/db';
 import { useCurrentOrg } from '@/app/use-current-org';
+import { useAuth } from '@/app/auth';
 import { useActiveCareerProfile } from '@/app/career-profile';
 import { getSupabase } from '@/lib/supabase/client';
 import { PageContainer } from '@/app/app-shell';
@@ -27,6 +28,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { COLUMNS, ageDays, explanationOf, salary, scoreTone } from './opportunity-utils';
 
 type ViewMode = 'list' | 'board';
+type ScopeMode = 'all' | 'current';
 
 function statusTone(status: string): 'success' | 'warning' | 'danger' | 'info' | 'neutral' {
   switch (status) {
@@ -57,10 +59,18 @@ function relativeDays(row: OpportunityRow): string {
 
 export function OpportunitiesPage() {
   const org = useCurrentOrg();
+  const { orgs } = useAuth();
   const { profile } = useActiveCareerProfile(org.id);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
+  const [scope, setScope] = useState<ScopeMode>(() => {
+    try {
+      return localStorage.getItem('workos.opportunities.scope') === 'current' ? 'current' : 'all';
+    } catch {
+      return 'all';
+    }
+  });
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     try {
       return localStorage.getItem('workos.opportunities.view') === 'board' ? 'board' : 'list';
@@ -78,51 +88,65 @@ export function OpportunitiesPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const orgMap = useMemo(() => new Map(orgs.map((entry) => [entry.id, entry])), [orgs]);
+  const scopeOrgs = useMemo(() => (scope === 'all' ? orgs : [org]), [scope, orgs, org]);
+  const orgIds = useMemo(() => scopeOrgs.map((entry) => entry.id), [scopeOrgs]);
+  const orgIdsKey = orgIds.join(',');
+
   const opportunitiesQuery = useQuery({
-    queryKey: ['opportunities', org.id, profile?.id],
-    enabled: Boolean(profile),
+    queryKey: ['opportunities', scope, orgIdsKey, scope === 'current' ? profile?.id ?? 'none' : 'all'],
+    enabled: orgIds.length > 0 && (scope === 'all' || Boolean(profile)),
     queryFn: async () => {
-      const { data, error } = await getSupabase()
+      let query = getSupabase()
         .schema('workos').from('opportunities')
         .select('*')
-        .eq('org_id', org.id)
-        .eq('career_profile_id', profile!.id)
+        .in('org_id', orgIds)
         .order('fit_score', { ascending: false })
-        .limit(400);
+        .limit(1000);
+
+      if (scope === 'current' && profile) {
+        query = query.eq('career_profile_id', profile.id);
+      }
+
+      const { data, error } = await query;
       if (error) throw error;
       return data ?? [];
     },
   });
 
   const runsQuery = useQuery({
-    queryKey: ['source-health', org.id],
+    queryKey: ['source-health', scope, orgIdsKey],
+    enabled: orgIds.length > 0,
     queryFn: async () => {
       const { data, error } = await getSupabase()
         .schema('workos').from('scrape_runs')
         .select('id,status,stats,created_at,error')
-        .eq('org_id', org.id)
+        .in('org_id', orgIds)
         .order('created_at', { ascending: false })
-        .limit(12);
+        .limit(24);
       if (error) throw error;
       return data ?? [];
     },
   });
 
   useEffect(() => {
-    const channel = getSupabase()
-      .channel(`opportunities-${org.id}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'workos', table: 'opportunities', filter: `org_id=eq.${org.id}` },
-        () => {
-          void queryClient.invalidateQueries({ queryKey: ['opportunities', org.id] });
-        },
-      )
-      .subscribe();
+    const channels = orgIds.map((orgId) =>
+      getSupabase()
+        .channel(`opportunities-${orgId}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'workos', table: 'opportunities', filter: `org_id=eq.${orgId}` },
+          () => {
+            void queryClient.invalidateQueries({ queryKey: ['opportunities'] });
+          },
+        )
+        .subscribe(),
+    );
+
     return () => {
-      void getSupabase().removeChannel(channel);
+      for (const channel of channels) void getSupabase().removeChannel(channel);
     };
-  }, [org.id, queryClient]);
+  }, [orgIdsKey, queryClient]);
 
   const opportunities = opportunitiesQuery.data ?? [];
 
@@ -175,21 +199,38 @@ export function OpportunitiesPage() {
   }, [filtered, sortBy]);
 
   const statusMutation = useMutation({
-    mutationFn: async ({ id, nextStatus }: { id: string; nextStatus: OpportunityRow['status'] }) => {
+    mutationFn: async ({
+      id,
+      orgId,
+      nextStatus,
+    }: {
+      id: string;
+      orgId: string;
+      nextStatus: OpportunityRow['status'];
+    }) => {
       const { error } = await getSupabase()
         .schema('workos').from('opportunities')
         .update({ status: nextStatus })
         .eq('id', id)
-        .eq('org_id', org.id);
+        .eq('org_id', orgId);
       if (error) throw error;
     },
     onSuccess: async () => {
       setActionError(null);
-      await queryClient.invalidateQueries({ queryKey: ['opportunities', org.id] });
+      await queryClient.invalidateQueries({ queryKey: ['opportunities'] });
     },
     onError: (error) =>
       setActionError(error instanceof Error ? error.message : 'Could not update opportunity'),
   });
+
+  const setScopeMode = (mode: ScopeMode) => {
+    setScope(mode);
+    try {
+      localStorage.setItem('workos.opportunities.scope', mode);
+    } catch {
+      // ignore
+    }
+  };
 
   const setView = (mode: ViewMode) => {
     setViewMode(mode);
@@ -245,7 +286,11 @@ export function OpportunitiesPage() {
     <PageContainer>
       <PageHeader
         title="Opportunities"
-        description="Jobs that passed deterministic filters, with source, score, and evidence intact."
+        description={
+          scope === 'all'
+            ? 'Jobs across every workspace you belong to, with source, score, and evidence intact.'
+            : 'Jobs in the current workspace, with source, score, and evidence intact.'
+        }
         meta={<Badge tone="info">{opportunities.length} listings</Badge>}
         actions={
           <>
@@ -259,8 +304,8 @@ export function OpportunitiesPage() {
               variant="ghost"
               size="sm"
               onClick={() => {
-                void queryClient.invalidateQueries({ queryKey: ['opportunities', org.id] });
-                void queryClient.invalidateQueries({ queryKey: ['source-health', org.id] });
+                void queryClient.invalidateQueries({ queryKey: ['opportunities'] });
+                void queryClient.invalidateQueries({ queryKey: ['source-health'] });
               }}
             >
               <RefreshCw className="h-4 w-4" aria-hidden />
@@ -302,6 +347,23 @@ export function OpportunitiesPage() {
               placeholder="Search title, company, location, source, or description"
               className="pl-8"
             />
+          </div>
+
+          <div className="flex items-center gap-1 rounded-input border border-border bg-surface-2 p-0.5">
+            <Button
+              variant={scope === 'all' ? 'secondary' : 'ghost'}
+              size="sm"
+              onClick={() => setScopeMode('all')}
+            >
+              All workspaces
+            </Button>
+            <Button
+              variant={scope === 'current' ? 'secondary' : 'ghost'}
+              size="sm"
+              onClick={() => setScopeMode('current')}
+            >
+              Current
+            </Button>
           </div>
 
           <div className="flex items-center gap-1 rounded-input border border-border bg-surface-2 p-0.5">
@@ -413,7 +475,7 @@ export function OpportunitiesPage() {
                 <div
                   key={row.id}
                   className="flex cursor-pointer items-start gap-3 p-3.5 transition-colors hover:bg-surface-2/50 sm:px-4"
-                  onClick={() => navigate(`/${org.slug}/opportunities/${row.id}`)}
+                  onClick={() => navigate(`/${orgMap.get(row.org_id)?.slug ?? org.slug}/opportunities/${row.id}`)}
                 >
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2 text-xs font-bold">
                     {row.company.slice(0, 2).toUpperCase()}
@@ -424,6 +486,9 @@ export function OpportunitiesPage() {
                       <h3 className="text-sm font-semibold leading-snug text-fg">{row.title}</h3>
                       <span className="text-xs text-muted">at <span className="font-medium text-fg">{row.company}</span></span>
                       <Badge tone="neutral">{row.source}</Badge>
+                      {scope === 'all' ? (
+                        <Badge tone="info">{orgMap.get(row.org_id)?.name ?? 'Workspace'}</Badge>
+                      ) : null}
                       <span className="text-[10px] text-muted">{relativeDays(row)}</span>
                     </div>
 
@@ -454,7 +519,11 @@ export function OpportunitiesPage() {
                     <Select
                       value={row.status}
                       onChange={(event) =>
-                        statusMutation.mutate({ id: row.id, nextStatus: event.target.value as OpportunityRow['status'] })
+                        statusMutation.mutate({
+                          id: row.id,
+                          orgId: row.org_id,
+                          nextStatus: event.target.value as OpportunityRow['status'],
+                        })
                       }
                       className="w-auto"
                       aria-label={`Status for ${row.title}`}
@@ -498,7 +567,7 @@ export function OpportunitiesPage() {
                         <button
                           key={row.id}
                           type="button"
-                          onClick={() => navigate(`/${org.slug}/opportunities/${row.id}`)}
+                          onClick={() => navigate(`/${orgMap.get(row.org_id)?.slug ?? org.slug}/opportunities/${row.id}`)}
                           className="w-full rounded-card border border-border bg-surface p-3 text-left transition-colors hover:border-accent/40"
                         >
                           <div className="flex items-start justify-between gap-2">
@@ -509,6 +578,9 @@ export function OpportunitiesPage() {
                             <Badge tone={scoreTone(row.fit_score)}>{row.fit_score ?? '—'}</Badge>
                           </div>
                           <div className="mt-2 flex flex-wrap gap-1">
+                            {scope === 'all' ? (
+                              <Badge tone="info">{orgMap.get(row.org_id)?.name ?? 'Workspace'}</Badge>
+                            ) : null}
                             {row.direction ? <Badge tone="info">{row.direction.replace(/_/g, ' ')}</Badge> : null}
                             {row.seniority && row.seniority !== 'unspecified' ? <Badge tone="neutral">{row.seniority}</Badge> : null}
                             <span className="text-[10px] text-muted">{relativeDays(row)}</span>
