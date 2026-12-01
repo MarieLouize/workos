@@ -1,8 +1,9 @@
-import PDFDocument from 'pdfkit';
 import type { ArtifactContent } from '@workos/core';
 
 /** ATS-friendly, text-based PDF. No images or columns. */
-export function renderArtifactPdf(content: ArtifactContent): Promise<Buffer> {
+export async function renderArtifactPdf(content: ArtifactContent): Promise<Buffer> {
+  const { default: PDFDocument } = await import('pdfkit');
+
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
