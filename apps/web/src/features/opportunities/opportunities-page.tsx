@@ -57,6 +57,14 @@ function relativeDays(row: OpportunityRow): string {
   return `${days} days ago`;
 }
 
+function dedupeKey(row: OpportunityRow): string {
+  if (row.external_id) return `${row.source}:${row.external_id}`.toLowerCase();
+  if (row.url) {
+    return `url:${row.url.toLowerCase().replace(/https?:\/\//, '').replace(/[?#].*$/, '').replace(/\/$/, '')}`;
+  }
+  return `${row.company}|${row.title}|${row.location ?? ''}`.toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
 export function OpportunitiesPage() {
   const org = useCurrentOrg();
   const { orgs } = useAuth();
@@ -148,7 +156,33 @@ export function OpportunitiesPage() {
     };
   }, [orgIdsKey, queryClient]);
 
-  const opportunities = opportunitiesQuery.data ?? [];
+  const opportunities = useMemo(() => {
+    const rows = opportunitiesQuery.data ?? [];
+    if (scope !== 'all') return rows;
+
+    const byKey = new Map<string, OpportunityRow>();
+    const rank = (row: OpportunityRow) =>
+      row.org_id === org.id ? 0 : orgMap.get(row.org_id)?.slug === 'household' ? 1 : 2;
+
+    for (const row of rows) {
+      const key = dedupeKey(row);
+      const current = byKey.get(key);
+      if (!current) {
+        byKey.set(key, row);
+        continue;
+      }
+      const rowRank = rank(row);
+      const currentRank = rank(current);
+      if (
+        rowRank < currentRank ||
+        (rowRank === currentRank && (row.fit_score ?? -1) > (current.fit_score ?? -1))
+      ) {
+        byKey.set(key, row);
+      }
+    }
+
+    return [...byKey.values()];
+  }, [opportunitiesQuery.data, scope, org.id, orgMap]);
 
   const directions = useMemo(
     () => [...new Set(opportunities.map((row) => row.direction).filter((value): value is string => Boolean(value)))].sort(),
@@ -432,6 +466,9 @@ export function OpportunitiesPage() {
           </Select>
 
           <span className="text-xs text-muted">{sorted.length} of {opportunities.length}</span>
+          {scope === 'all' ? (
+            <span className="text-[11px] text-muted">Duplicates across workspaces are collapsed; current workspace wins.</span>
+          ) : null}
           {activeFilterCount > 0 ? (
             <Button variant="ghost" size="sm" onClick={resetFilters}>Reset filters</Button>
           ) : null}

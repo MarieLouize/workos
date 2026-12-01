@@ -22,7 +22,7 @@ export const arbeitnowAdapter: SourceAdapter = {
     try {
       const data = await fetchJson<{ data?: ArbeitnowJob[] }>(
         'https://www.arbeitnow.com/api/job-board-api?page=1',
-        { timeoutMs: 12_000 },
+        { timeoutMs: 12_000, maxBytes: 10_000_000 },
       );
       const rows = (data.data ?? []).filter((job) => job.remote === true);
       const jobs: RawJob[] = [];

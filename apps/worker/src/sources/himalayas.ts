@@ -39,14 +39,15 @@ export const himalayasAdapter: SourceAdapter = {
         for (const row of data.jobs ?? []) {
           if (!row.title || !row.companyName) continue;
           const url = row.applicationUrl ?? (row.companySlug && row.slug ? `https://himalayas.app/companies/${row.companySlug}/jobs/${row.slug}` : null);
-          if (url && seen.has(url)) continue;
-          if (url) seen.add(url);
+          const externalId = `himalayas-${row.id ?? row.slug ?? url ?? `${row.companyName}:${row.title}`}`;
+          if (seen.has(externalId)) continue;
+          seen.add(externalId);
           const body = truncate(htmlToText(row.description ?? row.excerpt ?? ''));
           const min = Number(row.minSalary ?? 0);
           const max = Number(row.maxSalary ?? 0);
           jobs.push({
             source: 'himalayas',
-            externalId: `himalayas-${row.id ?? row.slug ?? url ?? row.title}`,
+            externalId,
             title: row.title.trim(),
             company: row.companyName.trim(),
             url,
