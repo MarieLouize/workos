@@ -31,9 +31,23 @@ export function env(): Env {
   return cached;
 }
 
+function normalizeOrigin(value: string): string {
+  const trimmed = value.trim().replace(/\/$/, '');
+  return trimmed.startsWith('http') ? trimmed : `https://${trimmed}`;
+}
+
 export function allowedOrigins(): string[] {
-  return env()
+  const configured = env()
     .CORS_ORIGIN.split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
+
+  const vercelUrls = [
+    env().WEB_APP_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_URL,
+  ].filter((value): value is string => Boolean(value));
+
+  return [...new Set([...configured, ...vercelUrls].map(normalizeOrigin))];
 }

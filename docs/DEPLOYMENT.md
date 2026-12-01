@@ -92,7 +92,7 @@ Notes:
 - `VITE_*` variables are public and included in the browser bundle.
 - `SUPABASE_SERVICE_ROLE_KEY` is server-only; never rename it with a `VITE_` prefix.
 - Redeploy after changing a `VITE_*` value.
-- `CORS_ORIGIN` must exactly match the Vercel origin, including `https://` and no trailing slash.
+- Set `CORS_ORIGIN` to the production Vercel origin, including `https://` and no trailing slash. The API also allows `WEB_APP_URL` and Vercel deployment URLs automatically, which keeps preview deployments usable.
 
 ## 3. Add the GitHub Actions worker
 
