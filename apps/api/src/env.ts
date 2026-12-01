@@ -14,6 +14,8 @@ const envSchema = z.object({
   ANTHROPIC_API_KEY: z.string().trim().optional(),
   OPENAI_API_KEY: z.string().trim().optional(),
   DEEPSEEK_API_KEY: z.string().trim().optional(),
+  GITHUB_DISPATCH_TOKEN: z.string().trim().optional(),
+  GITHUB_REPO: z.string().trim().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

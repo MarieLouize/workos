@@ -84,6 +84,9 @@ SUPABASE_SERVICE_ROLE_KEY=<supabase-service-role-key>
 CORS_ORIGIN=https://<your-vercel-app>.vercel.app
 WEB_APP_URL=https://<your-vercel-app>.vercel.app
 LLM_PROVIDER=deterministic
+
+GITHUB_DISPATCH_TOKEN=<fine-grained GitHub token>
+GITHUB_REPO=MarieLouize/workos
 ```
 
 Notes:
@@ -114,7 +117,16 @@ It:
 
 Because the repository is public, GitHub Actions minutes are free. If the repository becomes private, reduce the cron interval to every 30 minutes or run the worker manually.
 
-`Run all` in the app may take up to 5 minutes to be picked up by the schedule. For immediate processing, open the **WorkOS worker** workflow in GitHub and run it manually.
+`Run all` in the app can trigger the worker immediately through `repository_dispatch`.
+
+Create a fine-grained GitHub token:
+
+1. GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens
+2. Repository access: only `MarieLouize/workos`
+3. Repository permissions → **Contents: Read and write**
+4. Add it to Vercel as `GITHUB_DISPATCH_TOKEN`
+
+Without the token, queued runs wait for the 5-minute schedule. You can also run the **WorkOS worker** workflow manually in GitHub.
 
 ## 4. Finish Supabase auth setup
 

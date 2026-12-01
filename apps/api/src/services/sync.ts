@@ -5,6 +5,37 @@ import { HttpError } from '../errors.js';
 import { serviceClient } from '../supabase.js';
 import { enforceUsage, incrementUsage } from './usage.js';
 
+async function dispatchWorker(syncRunId: string): Promise<void> {
+  const token = process.env.GITHUB_DISPATCH_TOKEN;
+  if (!token) return;
+
+  const repo = process.env.GITHUB_REPO ?? 'MarieLouize/workos';
+  try {
+    const response = await fetch(`https://api.github.com/repos/${repo}/dispatches`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+        'User-Agent': 'workos-api',
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      body: JSON.stringify({
+        event_type: 'workos-sync',
+        client_payload: { syncRunId },
+      }),
+      signal: AbortSignal.timeout(5_000),
+    });
+
+    if (!response.ok) {
+      const body = (await response.text().catch(() => '')).slice(0, 200);
+      console.error(`[sync] worker dispatch failed ${response.status}: ${body}`);
+    }
+  } catch (error) {
+    console.error('[sync] worker dispatch failed', error);
+  }
+}
+
 export function nextRunAt(cron: string, timezone: string, from = new Date()): Date | null {
   try {
     const interval = cronParser.parseExpression(cron, { currentDate: from, tz: timezone });
@@ -314,6 +345,8 @@ export async function createSyncRun(input: {
     entity_id: syncRun.id,
     after: { trigger: input.trigger, profiles: profiles.length },
   });
+
+  await dispatchWorker(syncRun.id);
 
   return syncRun;
 }
